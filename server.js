@@ -135,8 +135,13 @@ app.get('/api/fleet', dashAuth, (_req, res) => {
 
   // Fleet tax: venues that don't report tax yet count with tax in (listed in taxMissing).
   const taxSum = (pick, list) => round2(list.reduce((t, v) => t + (taxOf(pick(v), v) || 0), 0));
-  const todayTax = taxSum(v => v.today, counted), eventTax = taxSum(v => v.eventTotals, withEvent);
-  const todayRevenue = round2(sum(v => v.today && v.today.revenue, counted));
+  // "Today" = the fleet's newest venue date. A venue still reporting an older date
+  // (offline since last night) is last night's numbers: left out of today's money.
+  const dateOf = (v) => (v.today && /^\d{4}-\d{2}-\d{2}$/.test(v.today.date || '') ? v.today.date : null);
+  const newest = venues.map(dateOf).filter(Boolean).sort().pop() || null;
+  const countedToday = counted.filter(v => v.online || !newest || !dateOf(v) || dateOf(v) === newest);   // online out west late = its own today
+  const todayTax = taxSum(v => v.today, countedToday), eventTax = taxSum(v => v.eventTotals, withEvent);
+  const todayRevenue = round2(sum(v => v.today && v.today.revenue, countedToday));
   const eventRevenue = round2(sum(v => v.eventTotals.revenue, withEvent));
   res.json({
     venues,
@@ -147,12 +152,14 @@ app.get('/api/fleet', dashAuth, (_req, res) => {
       todayRevenue,                                   // what customers paid (tax included)
       todayTax,
       todayNet:     round2(todayRevenue - todayTax),  // true revenue, before tax
-      todayOrders:  sum(v => v.today && v.today.orders, counted),
+      todayOrders:  sum(v => v.today && v.today.orders, countedToday),
       excluded:     venues.filter(v => !v.inTotals).map(v => v.venue),
       eventRevenue,
       eventTax,
       eventNet:      round2(eventRevenue - eventTax),
-      taxMissing:    counted.filter(v => taxOf(v.today, v) === null).map(v => v.venue),
+      taxMissing:    countedToday.filter(v => taxOf(v.today, v) === null).map(v => v.venue),
+      todayDate:     newest,
+      notToday:      counted.filter(v => !countedToday.includes(v)).map(v => v.venue),   // last report is an older date
       eventOrders:   sum(v => v.eventTotals.orders, withEvent),
       eventVenues:   withEvent.length,
       todayEmails,

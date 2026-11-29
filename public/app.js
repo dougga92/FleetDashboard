@@ -74,6 +74,7 @@ function renderTiles(tiles) {
 }
 
 const counts = (v) => v.inTotals !== false;     // false = left out of fleet money totals (AJ's Waltz Photo)
+const notTodayNote = (names) => names && names.length ? ' · ' + names.map(n => String(n).split(' - ')[0]).join(', ') + ' not in yet' : '';
 const exclNote = (names) => names && names.length ? ' · excl. ' + names.map(n => String(n).split(' - ')[0]).join(', ') : '';
 function renderSummary(s) {
   if (viewDate) return renderDaySummary(shownVenues());
@@ -86,7 +87,7 @@ function renderSummary(s) {
     { label: 'Avg per order', value: avgText(s.eventNet ?? s.eventRevenue, s.eventOrders), cls: '',
       sub: `all events · today ${avgText(s.todayNet ?? s.todayRevenue, s.todayOrders)}` },
     { label: "Today's sales", value: money(s.todayNet ?? s.todayRevenue), cls: '',
-      sub: `no tax · ${s.todayOrders} order${s.todayOrders === 1 ? '' : 's'}${exclNote(s.excluded)}${taxMissNote(s.taxMissing)}` },
+      sub: `no tax · ${s.todayOrders} order${s.todayOrders === 1 ? '' : 's'}${exclNote(s.excluded)}${notTodayNote(s.notToday)}${taxMissNote(s.taxMissing)}` },
     { label: 'Tax today', value: money(s.todayTax), cls: '',
       sub: `all events ${money(s.eventTax)}${exclNote(s.excluded)}` },
     { label: 'Emails sent, all dates', value: num(s.allEmails), cls: '',
@@ -187,7 +188,7 @@ function salesBlock(v) {
   if (!today && !ev) return '';
   return `
       <div class="mix">
-        <div class="mix-title">What's selling ${viewDate ? esc(dayName(viewDate)) : 'today'}</div>
+        <div class="mix-title">What's selling ${cardDay(v)}</div>
         ${today || '<div class="mix-row muted">Not reported</div>'}
         ${ev ? `<details class="mix-event"><summary>This event</summary>${ev}</details>` : ''}
       </div>`;
@@ -432,7 +433,7 @@ function card(v, sale) {
       <div class="card-money">
         <div class="money-pair">
           <span class="money">${money(netOf(t, v))}</span>
-          <span class="money-label">sales ${viewDate ? esc(dayName(viewDate)) : 'today'}${taxOf(t, v) === null ? ' · incl. tax' : ''}</span>
+          <span class="money-label">sales ${cardDay(v)}${taxOf(t, v) === null ? ' · incl. tax' : ''}</span>
         </div>
         <div class="money-pair tax-pair" title="${taxOf(t, v) === null ? 'Needs the venue update that sends its tax rate' : 'Sales tax collected'}">
           <span class="tax-money">${taxMoney(t, v)}</span>
@@ -808,6 +809,10 @@ function allDates() {
 // still reports yesterday as its "today"; that date stays pickable (its card shows that
 // venue's live record) instead of vanishing for the whole fleet.
 const nowDate = () => [...liveDates()].sort().pop();
+// A card's money label: the picked date, else "today", else (an offline venue whose
+// last report is an older date) that date, so last night's numbers don't read as today's.
+const staleDate = (v) => { if (viewDate || v.online) return null;   /* online out west late = still its own today */ const d = liveDate(v); return d && d !== nowDate() ? d : null; };
+const cardDay = (v) => viewDate ? esc(dayName(viewDate)) : staleDate(v) ? `<span class="stale-day" title="No report since then: these are that night's numbers">${esc(dayName(staleDate(v)))}</span>` : 'today';
 const pastDates = () => { const now = nowDate(); return allDates().filter(d => d !== now).reverse(); };   // newest first
 const hasHistory = () => lastVenues.some(v => daysOf(v).length);
 

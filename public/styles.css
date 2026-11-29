@@ -542,3 +542,6 @@ body.vr-open .fly-launch { background: rgba(57,135,229,.14); border-color: rgba(
 .vr-daywx.vr-rough { border-color: rgba(251,191,36,.55); background: rgba(251,191,36,.08); }
 .vr-arch { color: var(--green); white-space: nowrap; }
 .vr-arch-off { color: var(--amber); }
+
+/* 1.16.2: an offline venue's numbers carry the date they're from */
+.stale-day { color: #e0a43a; font-weight: 600; }
