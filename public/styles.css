@@ -555,6 +555,7 @@ body.vr-open .fly-launch { background: rgba(57,135,229,.14); border-color: rgba(
 .wx-rain  { background: rgba(96,165,250,.16); border-color: rgba(96,165,250,.6); } .wx-rain b  { color: #93c5fd; }
 .wx-snow  { background: rgba(224,242,254,.12); border-color: rgba(224,242,254,.6); } .wx-snow b { color: #e0f2fe; }
 .wx-cold  { background: rgba(103,232,249,.13); border-color: rgba(103,232,249,.55); } .wx-cold b { color: #a5f3fc; }
+.wx-good  { background: rgba(34,197,94,.10); border-color: rgba(34,197,94,.45); } .wx-good b { color: #86efac; }
 .wx-wind  { background: rgba(251,191,36,.13); border-color: rgba(251,191,36,.55); } .wx-wind b { color: var(--amber); }
 .vr-c.vr-bad { box-shadow: 0 0 0 2px #93c5fd; }
 .vr-c.vr-bad .vr-wx { font-size: 1rem; top: -9px; right: -9px; }

@@ -420,10 +420,10 @@ function badWx(w) {
   return { kind, text: 'Bad weather: ' + why };
 }
 const WX_ICON = { storm: '⛈️', snow: '❄️', rain: '🌧️', cold: '🥶', wind: '💨' };
-function weatherChip(v, wide) {
+// Weather: one full-width banner under the card head for every venue. Bad weather
+// (badWx) is coloured by kind with the reason in bold; fine weather is a calm green.
+function weatherChip(v) {
   const w = v.weather;
-  if (!wide && badWx(w)) return '';   // bad weather: full-width banner under the head instead
-  if (wide && !badWx(w)) return '';
   if (!w || typeof w !== 'object') return '';
   const t = fnum(w.tempF), hi = fnum(w.hiF), lo = fnum(w.loF), pp = fnum(w.precipPct);
   const main = w.summary ? String(w.summary) : [w.icon, w.label, t != null ? t + '°F' : ''].filter(Boolean).join(' ');
@@ -431,12 +431,14 @@ function weatherChip(v, wide) {
   const extra = [hi != null && lo != null ? `H${hi}/L${lo}` : '', pp != null && pp > 0 ? `${pp}% rain` : ''].filter(Boolean).join(' · ');
   const at = w.at && !Number.isNaN(Date.parse(w.at)) ? ' · updated ' + new Date(w.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
   const bad = badWx(w);
-  if (bad && wide) return `
-          <div class="wx wx-bad wx-${bad.kind}" title="${esc((w.place || 'Weather') + at)}">
-            <span class="wx-big" aria-hidden="true">${WX_ICON[bad.kind]}</span>
-            <span class="wx-txt"><b>${esc(bad.text)}</b><span class="wx-sub">${esc(main)}${extra ? ' · ' + esc(extra) : ''}</span></span>
-          </div>`;
-  return `<div class="wx" title="${esc((w.place || 'Weather') + at)}">${esc(main)}${extra ? `<span class="wx-extra"> · ${esc(extra)}</span>` : ''}</div>`;
+  const icon = bad ? WX_ICON[bad.kind] : (main.match(/^\p{Extended_Pictographic}\uFE0F?/u) || ['🌙'])[0];
+  const head = bad ? bad.text : main.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '');
+  const sub = bad ? main + (extra ? ' · ' + extra : '') : extra;
+  return `
+      <div class="wx wx-bad wx-${bad ? bad.kind : 'good'}" title="${esc((w.place || 'Weather') + at)}">
+        <span class="wx-big" aria-hidden="true">${icon}</span>
+        <span class="wx-txt"><b>${esc(head)}</b>${sub ? `<span class="wx-sub">${esc(sub)}</span>` : ''}</span>
+      </div>`;
 }
 
 function card(v, sale) {
@@ -449,11 +451,10 @@ function card(v, sale) {
         <div class="card-title">
           <div class="venue-name">${esc(v.venue || 'Unknown venue')}</div>
           ${v.event || v.digitalOnly ? `<div class="venue-event">${esc(v.event || '')}${v.digitalOnly ? `${v.event ? ' · ' : ''}<span class="digital-tag" title="No printers at this venue: printer alerts are hidden">Digital only</span>` : ''}</div>` : ''}
-          ${weatherChip(v)}
         </div>
         <div class="pills">${statusPill(v)}${viewDate ? '' : hoursPill(v)}</div>
       </div>
-      ${weatherChip(v, true)}
+      ${weatherChip(v)}
       ${viewDate ? '' : alertsBlock(v)}
 
       <div class="card-money">
