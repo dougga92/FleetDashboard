@@ -281,8 +281,6 @@ body.past-view .daybar select { border-color: var(--blue); color: var(--blue); f
 /* Venue weather chip */
 .wx { display: inline-block; margin-top: 6px; font-size: 0.78rem; color: var(--text); padding: 2px 9px; border: 1px solid var(--border); border-radius: 10px; font-variant-numeric: tabular-nums; }
 .wx-extra { color: var(--muted); }
-.wx-rain, .wx-snow { background: rgba(56,135,229,.14); border-color: rgba(56,135,229,.5); }
-.wx-storm { background: rgba(251,191,36,.12); border-color: rgba(251,191,36,.5); }
 
 /* Remote update: the version pill is a button on venues that can take it */
 button.ver { border: 0; font-family: inherit; cursor: pointer; line-height: inherit; }
@@ -545,3 +543,18 @@ body.vr-open .fly-launch { background: rgba(57,135,229,.14); border-color: rgba(
 
 /* 1.16.2: an offline venue's numbers carry the date they're from */
 .stale-day { color: #e0a43a; font-weight: 600; }
+
+/* 1.17: bad weather stands out: a full-width banner on the card, a flagged calendar night */
+.wx-bad { display: flex; align-items: center; gap: 10px; box-sizing: border-box; margin: 2px 0 12px;
+  padding: 7px 11px; border-radius: 10px; border: 1px solid; border-left-width: 4px; font-size: 0.8rem; line-height: 1.3; }
+.wx-big { font-size: 1.6rem; line-height: 1; }
+.wx-txt { display: flex; flex-direction: column; min-width: 0; }
+.wx-txt b { font-size: 0.86rem; letter-spacing: .01em; }
+.wx-sub { color: var(--muted); }
+.wx-storm { background: rgba(239,68,68,.16);  border-color: rgba(239,68,68,.6);  } .wx-storm b { color: #fca5a5; }
+.wx-rain  { background: rgba(96,165,250,.16); border-color: rgba(96,165,250,.6); } .wx-rain b  { color: #93c5fd; }
+.wx-snow  { background: rgba(224,242,254,.12); border-color: rgba(224,242,254,.6); } .wx-snow b { color: #e0f2fe; }
+.wx-cold  { background: rgba(103,232,249,.13); border-color: rgba(103,232,249,.55); } .wx-cold b { color: #a5f3fc; }
+.wx-wind  { background: rgba(251,191,36,.13); border-color: rgba(251,191,36,.55); } .wx-wind b { color: var(--amber); }
+.vr-c.vr-bad { box-shadow: 0 0 0 2px #93c5fd; }
+.vr-c.vr-bad .vr-wx { font-size: 1rem; top: -9px; right: -9px; }

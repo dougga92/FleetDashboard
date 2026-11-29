@@ -125,7 +125,7 @@ function calendar(nights, maxSales) {
       if (!d) { cells.push(`<span class="vr-c vr-none">${day}</span>`); continue; }
       const lv = d.orders > 0 ? level(d.net) : 0;
       const bad = roughOf(d);
-      cells.push(`<button type="button" class="vr-c vr-l${lv}${d.orders ? '' : ' vr-zero'}${iso === rep.day ? ' vr-sel' : ''}${d.live ? ' vr-today' : ''}" data-day="${iso}" data-tip="${esc(nightTip(d))}" aria-label="${esc(dayName(iso) + ': ' + (d.orders ? money(d.net) + ', ' + plural(d.orders, 'order') : 'no sales') + (bad ? ', ' + bad.why : ''))}">${day}${bad ? `<span class="vr-wx" aria-hidden="true">${bad.icon}</span>` : ''}</button>`);
+      cells.push(`<button type="button" class="vr-c vr-l${lv}${d.orders ? '' : ' vr-zero'}${iso === rep.day ? ' vr-sel' : ''}${d.live ? ' vr-today' : ''}${bad ? ' vr-bad' : ''}" data-day="${iso}" data-tip="${esc(nightTip(d))}" aria-label="${esc(dayName(iso) + ': ' + (d.orders ? money(d.net) + ', ' + plural(d.orders, 'order') : 'no sales') + (bad ? ', ' + bad.why : ''))}">${day}${bad ? `<span class="vr-wx" aria-hidden="true">${bad.icon}</span>` : ''}</button>`);
     }
     return `<figure class="vr-month"><figcaption>${new Date(y, mo, 1).toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</figcaption>
       <div class="vr-wk">${['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(w => `<span>${w}</span>`).join('')}</div>

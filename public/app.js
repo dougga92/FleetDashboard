@@ -402,16 +402,41 @@ document.addEventListener('click', (e) => {
 // Weather at the venue (heartbeat `weather`, EventPhotos 1.3.44+; refreshes about
 // hourly). Informational only. Rain, snow and storms get a tinted chip.
 const fnum = (n) => n != null && Number.isFinite(Number(n)) ? Math.round(Number(n)) : null;
-function weatherChip(v) {
+// Bad weather, from either source: a past night's open-hours summary (rough + why, from
+// weather.js) or the venue's live chip (category / rain chance / temp / wind forecast).
+function badWx(w) {
+  if (!w || typeof w !== 'object') return null;
+  const cat = w.category, lo = fnum(w.loF), t = fnum(w.tempF), pp = fnum(w.precipPct), wind = fnum(w.windMph);
+  const kind = cat === 'storm' ? 'storm' : cat === 'snow' ? 'snow' : cat === 'rain' ? 'rain'
+    : [t, lo].some(x => x != null && x <= 32) ? 'cold' : wind != null && wind >= 25 ? 'wind'
+    : pp != null && pp >= 50 ? 'rain' : null;
+  if ('rough' in w) {                       // past night: weather.js decided
+    if (!w.rough) return null;
+    return { kind: kind || (/rain/.test(w.why) ? 'rain' : 'cold'), text: 'Rough night: ' + w.why };
+  }
+  if (!kind) return null;
+  const why = { storm: 'storms', snow: 'snow', rain: pp != null && pp > 0 ? `${pp}% chance of rain` : 'rain',
+    cold: `freezing (${Math.min(...[t, lo].filter(x => x != null))}°F)`, wind: `wind ${wind} mph` }[kind];
+  return { kind, text: 'Bad weather: ' + why };
+}
+const WX_ICON = { storm: '⛈️', snow: '❄️', rain: '🌧️', cold: '🥶', wind: '💨' };
+function weatherChip(v, wide) {
   const w = v.weather;
+  if (!wide && badWx(w)) return '';   // bad weather: full-width banner under the head instead
+  if (wide && !badWx(w)) return '';
   if (!w || typeof w !== 'object') return '';
   const t = fnum(w.tempF), hi = fnum(w.hiF), lo = fnum(w.loF), pp = fnum(w.precipPct);
   const main = w.summary ? String(w.summary) : [w.icon, w.label, t != null ? t + '°F' : ''].filter(Boolean).join(' ');
   if (!main) return '';
   const extra = [hi != null && lo != null ? `H${hi}/L${lo}` : '', pp != null && pp > 0 ? `${pp}% rain` : ''].filter(Boolean).join(' · ');
-  const cat = ['rain', 'snow', 'storm'].includes(w.category) ? ' wx-' + w.category : '';
   const at = w.at && !Number.isNaN(Date.parse(w.at)) ? ' · updated ' + new Date(w.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
-  return `<div class="wx${cat}" title="${esc((w.place || 'Weather') + at)}">${esc(main)}${extra ? `<span class="wx-extra"> · ${esc(extra)}</span>` : ''}</div>`;
+  const bad = badWx(w);
+  if (bad && wide) return `
+          <div class="wx wx-bad wx-${bad.kind}" title="${esc((w.place || 'Weather') + at)}">
+            <span class="wx-big" aria-hidden="true">${WX_ICON[bad.kind]}</span>
+            <span class="wx-txt"><b>${esc(bad.text)}</b><span class="wx-sub">${esc(main)}${extra ? ' · ' + esc(extra) : ''}</span></span>
+          </div>`;
+  return `<div class="wx" title="${esc((w.place || 'Weather') + at)}">${esc(main)}${extra ? `<span class="wx-extra"> · ${esc(extra)}</span>` : ''}</div>`;
 }
 
 function card(v, sale) {
@@ -428,6 +453,7 @@ function card(v, sale) {
         </div>
         <div class="pills">${statusPill(v)}${viewDate ? '' : hoursPill(v)}</div>
       </div>
+      ${weatherChip(v, true)}
       ${viewDate ? '' : alertsBlock(v)}
 
       <div class="card-money">
@@ -795,7 +821,7 @@ function shownVenues() {
     const r = recordFor(v, viewDate);
     if (!r) return null;
     const w = wxOf(v, viewDate);   // that night's weather on the card's chip
-    return { ...v, today: r, event: r.event || v.event, weather: w ? { summary: `${w.icon} ${w.label} ${w.startF}°F`, hiF: w.hiF, loF: w.loF, category: w.category, place: (v.weather && v.weather.place ? v.weather.place + ' · ' : '') + 'open hours' } : null };
+    return { ...v, today: r, event: r.event || v.event, weather: w ? { summary: `${w.icon} ${w.label} ${w.startF}°F`, hiF: w.hiF, loF: w.loF, category: w.category, rough: w.rough, why: w.why, windMph: w.windMph, place: (v.weather && v.weather.place ? v.weather.place + ' · ' : '') + 'open hours' } : null };
   }).filter(Boolean);
 }
 const liveDates = () => new Set(lastVenues.map(liveDate));
