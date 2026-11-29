@@ -804,7 +804,11 @@ function allDates() {
   for (const v of lastVenues) for (const d of daysOf(v)) set.add(d.date);
   return [...set].sort();
 }
-const pastDates = () => { const live = liveDates(); return allDates().filter(d => !live.has(d)).reverse(); };   // newest first
+// Past = every date but the fleet's newest live one. A venue that went offline last night
+// still reports yesterday as its "today"; that date stays pickable (its card shows that
+// venue's live record) instead of vanishing for the whole fleet.
+const nowDate = () => [...liveDates()].sort().pop();
+const pastDates = () => { const now = nowDate(); return allDates().filter(d => d !== now).reverse(); };   // newest first
 const hasHistory = () => lastVenues.some(v => daysOf(v).length);
 
 function renderDaySummary(all) {
@@ -874,13 +878,13 @@ document.querySelector('#history .hist-controls').addEventListener('click', (e) 
   renderHistory();
 });
 function columns(dates, valOf, max, tipOf, label) {
-  const live = liveDates(), m = HIST_MEASURES[histMeasure];
+  const now = nowDate(), m = HIST_MEASURES[histMeasure];
   return `
     <div class="cols" role="list" aria-label="${esc(label)}">${dates.map(d => {
-      const n = valOf(d), sel = viewDate ? d === viewDate : live.has(d);
+      const n = valOf(d), sel = viewDate ? d === viewDate : d === now;
       return `<button type="button" role="listitem" class="col${sel ? ' col-sel' : ''}" data-date="${d}" data-tip="${esc(tipOf(d, n))}" aria-label="${esc(dayName(d) + ': ' + m.fmt(n))}"><span class="col-bar" style="height:${max > 0 && n > 0 ? Math.max(3, (n / max) * 100) : 0}%"></span></button>`;
     }).join('')}</div>
-    <div class="col-axis"><span>${esc(shortDay(dates[0]))}</span><span>${live.has(dates[dates.length - 1]) ? 'Today' : esc(shortDay(dates[dates.length - 1]))}</span></div>`;
+    <div class="col-axis"><span>${esc(shortDay(dates[0]))}</span><span>${dates[dates.length - 1] === now ? 'Today' : esc(shortDay(dates[dates.length - 1]))}</span></div>`;
 }
 function renderHistory() {
   const box = $('hist');
@@ -923,7 +927,7 @@ $('history').addEventListener('toggle', () => renderHistory());
 $('hist').addEventListener('click', (e) => {
   const c = e.target.closest('.col');
   if (!c) return;
-  setView(liveDates().has(c.dataset.date) ? null : c.dataset.date);
+  setView(c.dataset.date === nowDate() ? null : c.dataset.date);
   closeFlies();                        // show that night's cards
 });
 $('hist').addEventListener('pointerover', (e) => { const c = e.target.closest('.col'); if (c) showTip(c); });
