@@ -200,23 +200,92 @@ function saveNights(p) {
   archive.saveVenue(venueKey(p), p, rows, wx || {});
 }
 
+// Saved nights and venue identity. A venue is matched to its saved nights by key
+// (machineId) AND by name, so a replaced PC (new machineId, same venue name) still
+// shows the old PC's nights. Saved venues that aren't reporting now (off-season,
+// retired, or an old PC) come back as `saved` venues: one per venue name.
+const nameOf = (s) => String(s || '').trim().toLowerCase();
+const stripRec = ({ weather: _w, venueKey: _k, venue: _n, taxRate: _t, savedAt: _s, ...d }) => d;
+function savedGroups() {
+  const liveKeys = new Set([...fleet.keys()].map(String));
+  const liveNames = new Set([...fleet.values()].map(v => nameOf(v.venue)));
+  const byName = new Map();   // name -> saved keys not reporting now
+  for (const sv of archive.venues()) {
+    if (liveKeys.has(String(sv.key))) continue;
+    const n = nameOf(sv.venue);
+    if (!byName.has(n)) byName.set(n, []);
+    byName.get(n).push(sv);
+  }
+  return { byName, liveNames };
+}
+// Saved nights for these keys, merged by date (first key wins), newest first.
+function savedNights(keys) {
+  const m = new Map();
+  for (const k of keys) for (const r of archive.nightsOf(k)) if (!m.has(r.date)) m.set(r.date, r);
+  return [...m.values()].sort((a, b) => b.date.localeCompare(a.date));
+}
+
 app.get('/api/history', dashAuth, (_req, res) => {
+  const { byName, liveNames } = savedGroups();
   const venues = [...fleet.values()].map(v => {
     const { todayDate, days: sent } = sentNights(v);
+    // Saved nights: this PC's, then any old PC's under the same venue name.
+    const saved = savedNights([venueKey(v), ...(byName.get(nameOf(v.venue)) || []).map(x => x.key)]);
     // Add saved nights the venue no longer sends (older than its ~120-day window, or a replaced PC).
     const have = new Set(sent.map(d => d.date).concat(todayDate ? [todayDate] : []));
-    const old = archive.nightsOf(venueKey(v)).filter(r => !have.has(r.date));
-    const days = sent.concat(old.map(({ weather: _w, venueKey: _k, venue: _n, taxRate: _t, savedAt: _s, ...d }) => d))
+    const days = sent.concat(saved.filter(r => !have.has(r.date)).map(stripRec))
       .sort((a, b) => b.date.localeCompare(a.date));
     const dates = [...have];
     // weather: date -> open-hours summary (null = venue sends no weather place; {} = still loading);
     // saved weather fills nights older than the lookup window (92 days).
     const live = weather.nightsFor(v, dates);
-    const wx = { ...Object.fromEntries(archive.nightsOf(venueKey(v)).filter(r => r.weather).map(r => [r.date, r.weather])), ...(live || {}) };
-    return { key: venueKey(v), venue: v.venue, todayDate, days, savedNights: archive.nightsOf(venueKey(v)).length,
+    const wx = { ...Object.fromEntries(saved.filter(r => r.weather).map(r => [r.date, r.weather])), ...(live || {}) };
+    return { key: venueKey(v), venue: v.venue, todayDate, days, savedNights: saved.length,
       weatherPlace: weather.placeOf(v), weather: live === null && !Object.keys(wx).length ? null : wx, weatherError: weather.errorFor(v) };
   });
-  res.json({ venues, archive: archive.status(), generatedAt: new Date().toISOString() });
+  // Venues with saved nights that aren't reporting now: their nights only (no live card).
+  const saved = [...byName].filter(([n]) => !liveNames.has(n)).map(([, list]) => {
+    const nights = savedNights(list.sort((a, b) => String(b.last).localeCompare(String(a.last))).map(x => x.key));
+    const venue = list[0].venue;
+    return { key: 'saved:' + nameOf(venue), venue, saved: true, inTotals: inTotals({ venue }), taxRate: list[0].taxRate,
+      lastDate: nights[0] ? nights[0].date : null, event: (nights[0] || {}).event || '', todayDate: null,
+      days: nights.map(stripRec), savedNights: nights.length,
+      weather: Object.fromEntries(nights.filter(r => r.weather).map(r => [r.date, r.weather])) };
+  }).filter(v => v.days.length);
+  res.json({ venues, saved, archive: archive.status(), generatedAt: new Date().toISOString() });
+});
+
+// Every night, every venue, as a spreadsheet (CSV): saved nights plus whatever venues
+// are sending now (newest wins), so it's complete even before the archive has it.
+app.get('/api/export.csv', dashAuth, (_req, res) => {
+  const rows = new Map();   // venue name|date -> row
+  const add = (venue, d, taxRate, wx) => rows.set(nameOf(venue) + '|' + d.date, { venue, d, taxRate, wx });
+  for (const r of archive.all()) add(r.venue || r.venueKey, r, r.taxRate, r.weather);
+  for (const v of fleet.values()) {
+    const { rows: sent } = sentNights(v);
+    const wx = weather.nightsFor(v, sent.map(d => d.date)) || {};
+    for (const d of sent) { const old = rows.get(nameOf(v.venue) + '|' + d.date); add(v.venue, d, v.taxRate ?? (old && old.taxRate), wx[d.date] || (old && old.wx)); }
+  }
+  const cell = (x) => { const t = x == null ? '' : String(x); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const head = ['Venue', 'Date', 'Weekday', 'Event', 'Orders', 'Sales (no tax)', 'Tax', 'Paid (incl. tax)', 'Photos', 'Emails',
+    'Package orders', 'A la carte orders', 'Packages', 'Prints', 'Digitals', 'Upsell items', 'Upsell $',
+    'Weather', 'Low F', 'High F', 'Rain in', 'Wind mph', 'Rough night', 'Why'];
+  const out = [head.join(',')];
+  const sorted = [...rows.values()].sort((a, b) => a.d.date.localeCompare(b.d.date) || String(a.venue).localeCompare(String(b.venue)));
+  for (const { venue, d, taxRate, wx } of sorted) {
+    const paid = Number(d.revenue) || 0, tax = taxOf(d, { taxRate });
+    const s = d.sales || d.salesMix || {}, o = s.orders || {};
+    const list = (a, k) => Array.isArray(a) ? a.map(x => `${x.name || x.size} x${x[k]}`).join('; ') : '';
+    const w = wx || {};
+    out.push([venue, d.date, new Date(d.date + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' }), d.event || '',
+      Number(d.orders) || 0, tax == null ? '' : round2(paid - tax), tax == null ? '' : round2(tax), round2(paid), Number(d.photos) || 0, Number(d.emails) || 0,
+      o.packages ?? '', o.alaCarte ?? '', list(s.packages, 'count'), list(s.prints, 'qty'), s.digitals ?? '',
+      s.addOns ? s.addOns.items ?? '' : '', s.addOns ? s.addOns.amount ?? '' : '',
+      w.label || '', w.loF ?? '', w.hiF ?? '', w.precipIn ?? '', w.windMph ?? '', wx ? (w.rough ? 'yes' : 'no') : '', w.why || ''].map(cell).join(','));
+  }
+  const day = new Date().toISOString().slice(0, 10);
+  res.set('Content-Type', 'text/csv; charset=utf-8').set('Content-Disposition', `attachment; filename="fleet-nights-${day}.csv"`);
+  res.send('﻿' + out.join('\r\n') + '\r\n');   // BOM: Excel reads it as UTF-8
 });
 
 // ── Static board ─────────────────────────────────────────────────────────────

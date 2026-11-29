@@ -101,6 +101,17 @@ older than Open-Meteo's 92-day lookup. The fleet Sales report shows
 **Storage Table Data Contributor** on the account; shared keys are disabled on
 the account (no secrets). Local dev: `ARCHIVE_FILE=./nights.json`.
 
+
+**Saved venues and replaced PCs (1.18).** Saved nights are matched to a reporting
+venue by its key *and* its venue name, so a replacement PC (new machineId, same
+venue name) shows the old PC's nights. Saved venues that aren't reporting now
+(off-season, retired) come back in `/api/history` `saved[]`: they appear on past
+dates (grey "💾 Saved" card), in Night by night and in both sales reports, never as
+live cards. Dates from another year show the year.
+
+**Export.** `GET /api/export.csv` (dashboard login) downloads every night of every
+venue (saved + what venues send now) with sales, tax, mix, upsells and weather.
+Linked as "⬇ Export CSV" in the fleet Sales report header.
 ## Sales tax (true revenue)
 
 Venue prices **include** sales tax, so `revenue` is what customers paid. The

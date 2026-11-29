@@ -99,6 +99,7 @@ function renderSummary(s) {
 // Running total for the venue's current event (all days). Older venue
 // versions don't send it yet.
 function eventBlock(v) {
+  if (v.saved) return '';
   const e = v.eventTotals;
   if (!e) return v.event ? '<div class="event-total muted">Event total: update venue to show</div>' : '';
   const since = e.since ? ' since ' + new Date(e.since + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
@@ -333,6 +334,7 @@ function venueAlerts(v) {
 }
 const levelOf = (list) => list.some(a => a.severity === 'critical') ? 'critical' : list.length ? 'warn' : null;
 function statusPill(v) {
+  if (v.saved) return '<span class="status-pill status-saved" title="Not reporting now: these are its saved nights">💾 Saved</span>';
   const lvl = levelOf(venueAlerts(v));
   if (!v.online && v.remoteUpdate && v.remoteUpdate.state === 'pending') return '<span class="status-pill status-warn"><span class="dot"></span>Updating</span>';
   if (!v.online) return '<span class="status-pill status-offline"><span class="dot"></span>Offline</span>';
@@ -444,7 +446,7 @@ function weatherChip(v) {
 function card(v, sale) {
   const t = v.today || {};
   return `
-    <div class="card ${v.online ? 'online' : 'offline'}${sale ? ' sale-pulse' : ''}" data-key="${esc(keyOf(v))}">
+    <div class="card ${v.saved ? 'saved' : v.online ? 'online' : 'offline'}${sale ? ' sale-pulse' : ''}" data-key="${esc(keyOf(v))}">
       ${sale ? `<span class="sale-pop" aria-live="polite">+${sale.orders} sale${sale.orders === 1 ? '' : 's'}${sale.revenue > 0 ? ' · ' + money(sale.revenue) : ''}</span>` : ''}
       <div class="card-head">
         <span class="drag-handle" title="Drag to reorder" aria-label="Drag to reorder">⠿</span>
@@ -482,15 +484,14 @@ function card(v, sale) {
       ${salesBlock(v)}
       <div class="card-tools">
         <button type="button" class="vr-btn" title="Everything this venue sold, night by night">📊 Sales report</button>
-        ${rustdeskBlock(v)}
-        ${lastSaleChip(v)}
+        ${v.saved ? '' : rustdeskBlock(v) + lastSaleChip(v)}
       </div>
 
-      <div class="card-foot">
+      ${v.saved ? `<div class="card-foot"><span class="meta">Not reporting now · last night ${esc(dayName(v.lastDate))}</span></div>` : `<div class="card-foot">
         ${machinesRow(v)}
         <span class="meta">${v.online ? 'updated ' + ago(v.ageSec) : 'last seen ' + ago(v.ageSec)}</span>
         <span class="vers">${versionTag(v)}${fotoprintTag(v)}</span>
-      </div>
+      </div>`}
     </div>`;
 }
 
@@ -773,6 +774,8 @@ document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.bar-ro
 // swaps each card's "today" numbers for that date's row; the live date always
 // uses the fresher heartbeat `today`. Sales, pulses and sound stay live.
 const HISTORY_MS = 60000;
+let savedVenues = [];                 // saved-only venues (not reporting now), from /api/history `saved`
+const pastVenues = () => lastVenues.concat(savedVenues);
 let venueHistory = new Map();         // venue key -> { todayDate, days: [{ date, event, orders, revenue, photos, emails, sales }] }
 let historyAt = 0, historyBusy = false;
 let archiveStatus = null;        // night archive (server): { enabled, loaded, nights, lastError, ... }
@@ -782,15 +785,24 @@ let histMeasure = store.get('fleet.histMeasure', 'revenue');
 
 const localISO = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const dateObj = (iso) => new Date(iso + 'T12:00:00');
-const dayName = (iso) => dateObj(iso).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-const shortDay = (iso) => dateObj(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+// Dates from another year (a past season) carry the year.
+const yearOpt = (iso) => String(iso).slice(0, 4) !== String(new Date().getFullYear()) ? { year: 'numeric' } : {};
+const dayName = (iso) => dateObj(iso).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', ...yearOpt(iso) });
+const shortDay = (iso) => dateObj(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...yearOpt(iso) });
 
 function loadHistory() {
   if (historyBusy) return;
   historyBusy = true;
   fetch('/api/history', { headers: { Accept: 'application/json' } })
     .then(r => r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)))
-    .then(j => { venueHistory = new Map((j.venues || []).map(h => [String(h.key), h])); archiveStatus = j.archive || null; historyAt = Date.now(); renderView(); })
+    .then(j => {
+      const saved = j.saved || [];
+      venueHistory = new Map((j.venues || []).concat(saved).map(h => [String(h.key), h]));
+      // Venues with saved nights that aren't reporting now (off-season, retired, an old PC):
+      // past dates and reports only, never a live card.
+      savedVenues = saved.map(({ days: _d, weather: _w, ...h }) => ({ ...h, machineId: h.key, online: false, today: null }));
+      archiveStatus = j.archive || null; historyAt = Date.now(); renderView();
+    })
     .catch(() => { historyAt = Date.now() - HISTORY_MS + 15000; })   // retry in ~15 s
     .finally(() => { historyBusy = false; });
 }
@@ -809,6 +821,7 @@ function wxLine(w, long = false) {
 }
 // The venue's own "today" (its time zone), so a late-night venue out west stays on its date.
 function liveDate(v) {
+  if (v.saved) return null;            // nothing live: all its nights are saved ones
   const h = venueHistory.get(keyOf(v)) || {};
   return h.todayDate || (v.today && v.today.date) || (daysOf(v)[0] || {}).date || localISO();
 }
@@ -818,18 +831,18 @@ function recordFor(v, date) {
 }
 function shownVenues() {
   if (!viewDate) return lastVenues;
-  return lastVenues.map(v => {
+  return pastVenues().map(v => {
     const r = recordFor(v, viewDate);
     if (!r) return null;
     const w = wxOf(v, viewDate);   // that night's weather on the card's chip
     return { ...v, today: r, event: r.event || v.event, weather: w ? { summary: `${w.icon} ${w.label} ${w.startF}°F`, hiF: w.hiF, loF: w.loF, category: w.category, rough: w.rough, why: w.why, windMph: w.windMph, place: (v.weather && v.weather.place ? v.weather.place + ' · ' : '') + 'open hours' } : null };
   }).filter(Boolean);
 }
-const liveDates = () => new Set(lastVenues.map(liveDate));
+const liveDates = () => new Set(lastVenues.map(liveDate).filter(Boolean));
 // Every date any venue has a row for, oldest first.
 function allDates() {
   const set = liveDates();
-  for (const v of lastVenues) for (const d of daysOf(v)) set.add(d.date);
+  for (const v of pastVenues()) for (const d of daysOf(v)) set.add(d.date);
   return [...set].sort();
 }
 // Past = every date but the fleet's newest live one. A venue that went offline last night
@@ -841,7 +854,7 @@ const nowDate = () => [...liveDates()].sort().pop();
 const staleDate = (v) => { if (viewDate || v.online) return null;   /* online out west late = still its own today */ const d = liveDate(v); return d && d !== nowDate() ? d : null; };
 const cardDay = (v) => viewDate ? esc(dayName(viewDate)) : staleDate(v) ? `<span class="stale-day" title="No report since then: these are that night's numbers">${esc(dayName(staleDate(v)))}</span>` : 'today';
 const pastDates = () => { const now = nowDate(); return allDates().filter(d => d !== now).reverse(); };   // newest first
-const hasHistory = () => lastVenues.some(v => daysOf(v).length);
+const hasHistory = () => pastVenues().some(v => daysOf(v).length);
 
 function renderDaySummary(all) {
   const list = all.filter(counts);
@@ -928,13 +941,14 @@ function renderHistory() {
   const m = HIST_MEASURES[histMeasure];
   const dates = allDates().slice(-HIST_DAYS);
   const val = (v, d) => { const r = recordFor(v, d); return !r ? 0 : histMeasure === 'revenue' ? netOf(r, v) : Number(r[histMeasure]) || 0; };
-  const fleetVal = (d) => lastVenues.filter(counts).reduce((s, v) => s + val(v, d), 0);
-  const excl = lastVenues.filter(v => !counts(v)).map(shortName);
+  const hv = pastVenues().filter(v => !v.saved || dates.some(d => recordFor(v, d)));   // saved venues only when in range
+  const fleetVal = (d) => hv.filter(counts).reduce((s, v) => s + val(v, d), 0);
+  const excl = hv.filter(v => !counts(v)).map(shortName);
   const fleetMax = Math.max(0, ...dates.map(fleetVal));
-  const venues = lastVenues.slice().sort((a, b) => dates.reduce((s, d) => s + val(b, d), 0) - dates.reduce((s, d) => s + val(a, d), 0) || byName(a, b));
+  const venues = hv.slice().sort((a, b) => dates.reduce((s, d) => s + val(b, d), 0) - dates.reduce((s, d) => s + val(a, d), 0) || byName(a, b));
   const venueMax = Math.max(0, ...venues.flatMap(v => dates.map(d => val(v, d))));
   const fleetTip = (d, n) => {
-    const rows = lastVenues.filter(counts).map(v => [shortName(v), val(v, d)]).filter(r => r[1] > 0).sort((a, b) => b[1] - a[1]);
+    const rows = hv.filter(counts).map(v => [shortName(v), val(v, d)]).filter(r => r[1] > 0).sort((a, b) => b[1] - a[1]);
     return `<b>${esc(dayName(d))}</b> · ${esc(m.fmt(n))}` + rows.map(r => `<br>${esc(r[0])}: ${esc(m.fmt(r[1]))}`).join('');
   };
   const venueTip = (v) => (d, n) => {

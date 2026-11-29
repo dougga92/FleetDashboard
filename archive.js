@@ -109,7 +109,15 @@ function saveVenue(key, v, rows, wx) {
 // Saved nights for a venue, newest first, in the days[] row shape (+ weather).
 const nightsOf = (key) => [...((saved.get(key) || new Map()).values())].sort((a, b) => b.date.localeCompare(a.date));
 
+// Every saved venue key with its latest name: [{ key, venue, nights, last }].
+const venues = () => [...saved].map(([key, m]) => {
+  const rows = [...m.values()].sort((a, b) => b.date.localeCompare(a.date));
+  return { key, venue: (rows.find(r => r.venue) || {}).venue || String(key), taxRate: (rows.find(r => r.taxRate != null) || {}).taxRate ?? null, nights: rows.length, last: rows[0] ? rows[0].date : null };
+});
+// Every saved night, every venue.
+const all = () => [...saved.values()].flatMap(m => [...m.values()]);
+
 const status = () => ({ enabled: enabled(), loaded, nights: count(), venues: saved.size, writes, lastWriteAt, lastError });
 
 init();
-module.exports = { saveVenue, nightsOf, status };
+module.exports = { saveVenue, nightsOf, venues, all, status };

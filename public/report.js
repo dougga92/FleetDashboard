@@ -51,9 +51,9 @@ function mergeMix(mixes) {
 // each venue's share (for the tooltips and the By venue table). scope 'event' =
 // each venue's nights for its current event only.
 function fleetNights(scope) {
-  const per = lastVenues.map(v => {
+  const per = pastVenues().map(v => {
     let n = venueNights(v);
-    if (scope === 'event') n = v.event ? n.filter(d => d.event === v.event) : [];
+    if (scope === 'event') n = v.event && !v.saved ? n.filter(d => d.event === v.event) : [];
     return { v, nights: n };
   });
   const dates = new Map();
@@ -200,7 +200,7 @@ function weatherNote(v) {
 function renderReport() {
   if (RP.hidden || !rep.key) return;
   const fleet = rep.key === FLEET;
-  const v = fleet ? null : lastVenues.find(x => keyOf(x) === rep.key);
+  const v = fleet ? null : pastVenues().find(x => keyOf(x) === rep.key);
   $('vr-title').textContent = fleet ? 'Fleet sales report' : v ? v.venue : 'Venue';
   if (!fleet && !v) { RP_BODY.innerHTML = '<p class="vr-none-txt">This venue isn\'t reporting right now.</p>'; return; }
 
@@ -223,15 +223,15 @@ function renderReport() {
   const scopeName = rep.scope === 'event' ? (fleet ? 'current events' : 'this event') : 'all reported dates';
   const period = rep.day ? dayName(rep.day) : scopeName;
   const maxNight = Math.max(0, ...inScope.map(d => d.net));
-  const excluded = lastVenues.filter(x => !counts(x)).map(shortName);
+  const excluded = pastVenues().filter(x => !counts(x)).map(shortName);
   const taxMissing = fleet ? lastVenues.filter(x => counts(x) && taxOf(x.today, x) === null).map(shortName) : [];
-  const noTax = fleet ? taxMissing.length > 0 : taxOf(v.today, v) === null;
+  const noTax = fleet ? taxMissing.length > 0 : v.saved ? all.some(d => d.tax === null) : taxOf(v.today, v) === null;
   const stat = (label, value, sub) => `<div class="vr-stat"><div class="tile-label">${label}</div><div class="vr-val">${esc(value)}</div><div class="tile-sub">${sub}</div></div>`;
   const totalMixOrders = mix ? mix.pkgOrders + mix.cartOrders : 0;
   const cartRows = mix ? mix.prints.map(r => ({ name: r.name + ' print', qty: r.qty })).concat(mix.digitals ? [{ name: 'Digital', qty: mix.digitals }] : [], mix.bundles ? [{ name: 'Bundle', qty: mix.bundles }] : []).sort((a, b) => b.qty - a.qty) : [];
   const nightsRows = inScope.slice().reverse();
   const meta = fleet
-    ? `${plural(lastVenues.filter(counts).length, 'venue')} added together${excluded.length ? ` · excl. ${esc(excluded.join(', '))}` : ''}${all.length ? ` · reports from ${esc(shortDay(all[0].date))}` : ''}${archiveNote()}`
+    ? `${plural(pastVenues().filter(counts).length, 'venue')} added together${excluded.length ? ` · excl. ${esc(excluded.join(', '))}` : ''}${all.length ? ` · reports from ${esc(shortDay(all[0].date))}` : ''}${archiveNote()} · <a class="vr-export" href="/api/export.csv" download title="Every night, every venue (sales, mix, weather) as a spreadsheet: keep a copy">⬇ Export CSV</a>`
     : `${v.event ? esc(v.event) + ' · ' : ''}${all.length ? `reports from ${esc(shortDay(all[0].date))}` : 'no history yet'}${counts(v) ? '' : ' · <span class="not-total">not in fleet totals</span>'}`;
 
   RP_BODY.innerHTML = `

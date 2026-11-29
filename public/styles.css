@@ -559,3 +559,9 @@ body.vr-open .fly-launch { background: rgba(57,135,229,.14); border-color: rgba(
 .wx-wind  { background: rgba(251,191,36,.13); border-color: rgba(251,191,36,.55); } .wx-wind b { color: var(--amber); }
 .vr-c.vr-bad { box-shadow: 0 0 0 2px #93c5fd; }
 .vr-c.vr-bad .vr-wx { font-size: 1rem; top: -9px; right: -9px; }
+
+/* 1.18: saved venues (not reporting now) + CSV export */
+.status-saved { background: rgba(148,163,184,.14); color: #cbd5e1; border: 1px solid rgba(148,163,184,.4); }
+.vr-export { color: var(--blue); text-decoration: none; white-space: nowrap; font-weight: 600; }
+.vr-export:hover { text-decoration: underline; }
+.card.saved { box-shadow: inset 4px 0 0 #94a3b8; }
