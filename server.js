@@ -16,6 +16,7 @@ const updater = require('./updater');           // remote "update now" over the 
 const mailEvents = require('./mailEvents');     // per-email delivery log from venue heartbeats
 const weather = require('./weather');           // weather for each reported night (Open-Meteo history)
 const archive = require('./archive');           // every night saved for good (Azure Table Storage)
+const watch = require('./watch');               // missing (stolen/lost) venue laptops: sightings + IPs
 
 const app = express();
 app.set('trust proxy', true);
@@ -81,6 +82,8 @@ app.post('/api/heartbeat', (req, res) => {
   const update = updater.onHeartbeat(venueKey(p), p);   // only while an update is pending for this venue
   res.json(update ? { ok: true, update } : { ok: true });
   saveNights(p);
+  const found = watch.onHeartbeat(p, watch.clientIp(req));   // a laptop marked missing just checked in
+  if (found.length) notifier.sendText(found).catch(e => console.error('[watch] text failed:', e.message));
   notifier.check(fleet).catch(e => console.error('[alerts]', e));   // new critical alerts text right away
 });
 
@@ -173,6 +176,7 @@ app.get('/api/fleet', dashAuth, (_req, res) => {
     dashboardVersion: APP_VERSION,
     remoteUpdateMin: updater.MIN_VERSION,
     notifier: notifier.status(),
+    watch: watch.list(), watchStatus: watch.status(),
   });
 });
 
@@ -325,6 +329,23 @@ app.post('/api/alerts/test', dashAuth, async (_req, res) => {
   await notifier.sendText(['Fotomentum Fleet: test text. Alerts for critical trouble and offline venues will come to this number.']);
   const last = notifier.status().recent[0];
   res.status(last && last.ok ? 200 : 502).json({ ok: !!(last && last.ok), error: last && last.error });
+});
+
+// Missing laptops: mark a venue missing / stop watching it (JSON only, like updates).
+// Venue name from the board's list; its known machineIds are added so a renamed
+// venue on the same PC still matches.
+app.post('/api/watch', dashAuth, async (req, res) => {
+  if (!req.is('application/json')) return res.status(415).json({ ok: false, error: 'JSON only' });
+  try {
+    const venue = String((req.body && req.body.venue) || '').trim();
+    const ids = [...fleet.entries()].filter(([, v]) => watch.matches({ match: nameOf(venue), machineIds: [] }, v)).map(([, v]) => v.machineId).filter(Boolean);
+    const w = await watch.add(venue, ids, req.body && req.body.note);
+    res.json({ ok: true, id: w.id, watch: watch.list() });
+  } catch (e) { res.status(400).json({ ok: false, error: e.message }); }
+});
+app.delete('/api/watch/:id', dashAuth, async (req, res) => {
+  if (!req.is('application/json')) return res.status(415).json({ ok: false, error: 'JSON only' });
+  res.json({ ok: await watch.remove(req.params.id), watch: watch.list() });
 });
 
 // Remote update: the board's version pill → confirm. JSON body only (a cross-site

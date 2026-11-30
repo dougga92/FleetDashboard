@@ -565,3 +565,25 @@ body.vr-open .fly-launch { background: rgba(57,135,229,.14); border-color: rgba(
 .vr-export { color: var(--blue); text-decoration: none; white-space: nowrap; font-weight: 600; }
 .vr-export:hover { text-decoration: underline; }
 .card.saved { box-shadow: inset 4px 0 0 #94a3b8; }
+
+/* Missing laptops */
+.watch { display: flex; flex-direction: column; gap: 8px; }
+.watch-item { padding: 10px 12px; border-radius: 11px; background: var(--surface); border: 1px solid var(--border); font-size: 0.82rem; }
+.watch-item.watch-found { border-color: var(--red); box-shadow: inset 4px 0 0 var(--red); }
+.watch-name { font-weight: 600; margin-bottom: 3px; }
+.watch-state { color: var(--muted); }
+.watch-found .watch-state b { color: var(--red); }
+.watch-item a, .watch-banner a { color: inherit; text-decoration: underline; text-underline-offset: 2px; font-variant-numeric: tabular-nums; }
+.watch-log { margin-top: 6px; } .watch-log summary { cursor: pointer; color: var(--muted); }
+.watch-log table { width: 100%; border-collapse: collapse; margin-top: 4px; font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+.watch-log td { padding: 3px 4px 3px 0; border-top: 1px solid var(--border); }
+.watch-stop, .watch-add button { font: inherit; font-size: 0.75rem; margin-top: 8px; padding: 4px 10px; border-radius: 999px; cursor: pointer;
+  color: var(--muted); background: none; border: 1px solid var(--border-strong); }
+.watch-stop.confirm { color: #111; background: var(--amber); border-color: var(--amber); font-weight: 600; }
+.watch-add { display: flex; gap: 6px; align-items: center; }
+.watch-add select { flex: 1; min-width: 0; font: inherit; font-size: 0.78rem; padding: 5px 6px; border-radius: 8px; background: var(--surface); color: var(--text); border: 1px solid var(--border); }
+.watch-add button { margin-top: 0; color: var(--text); white-space: nowrap; }
+.watch-err { color: var(--amber); font-size: 0.75rem; }
+.watch-banner { margin: 0 0 14px; padding: 12px 16px; border-radius: 12px; background: rgba(239,68,68,.14); border: 1px solid var(--red); color: #fecaca; font-size: 0.9rem; display: flex; flex-direction: column; gap: 4px; }
+.watch-banner b { color: #fff; }
+.missing-tag { font-size: 0.65rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #fff; background: var(--red); border-radius: 999px; padding: 2px 8px; vertical-align: middle; }

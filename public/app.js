@@ -451,7 +451,7 @@ function card(v, sale) {
       <div class="card-head">
         <span class="drag-handle" title="Drag to reorder" aria-label="Drag to reorder">⠿</span>
         <div class="card-title">
-          <div class="venue-name">${esc(v.venue || 'Unknown venue')}</div>
+          <div class="venue-name">${esc(v.venue || 'Unknown venue')}${watchedFor(v) ? ' <span class="missing-tag" title="Marked missing: every check-in is recorded with its IP">Missing</span>' : ''}</div>
           ${v.event || v.digitalOnly ? `<div class="venue-event">${esc(v.event || '')}${v.digitalOnly ? `${v.event ? ' · ' : ''}<span class="digital-tag" title="No printers at this venue: printer alerts are hidden">Digital only</span>` : ''}</div>` : ''}
         </div>
         <div class="pills">${statusPill(v)}${viewDate ? '' : hoursPill(v)}</div>
@@ -505,6 +505,8 @@ async function tick() {
     lastVenues = data.venues;
     lastSummary = data.summary;
     notifierState = data.notifier || null;
+    watchList = Array.isArray(data.watch) ? data.watch : [];
+    watchStatus = data.watchStatus || null;
     latestVersion = data.venues.map(v => v.version).filter(Boolean).reduce((m, x) => (!m || cmpVersion(x, m) > 0 ? x : m), null);
     latestFotoprint = data.venues.map(v => v.fotoprint && v.fotoprint.version).filter(Boolean).reduce((m, x) => (!m || cmpVersion(x, m) > 0 ? x : m), null);
     detectSales(data.venues);           // sales + sound always follow the live numbers
@@ -1088,7 +1090,70 @@ function renderView() {
   renderHistory();
   if (typeof renderReport === 'function') renderReport();   // report.js
   $('empty').hidden = lastVenues.length > 0;
+  renderWatch();
 }
+
+// ── Missing laptops (GET /api/fleet .watch; POST/DELETE /api/watch) ──
+// Mark a venue missing: the moment its laptop checks in again (any hour) the board
+// shows a red banner with the time + public IP, and on-call gets a text.
+let watchList = [], watchStatus = null, watchConfirm = null, watchBusy = false;
+const whenEt = (iso) => iso ? new Date(iso).toLocaleString('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' ET' : '—';
+const agoIso = (iso) => iso ? ago(Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 1000))) : '—';
+// Same rule as watch.matches() on the server: machineId, or either name contains the other.
+const watchedFor = (v) => watchList.find(w => {
+  if (v.machineId && w.machineIds.includes(v.machineId)) return true;
+  const n = String(v.venue || '').trim().toLowerCase(), m = w.venue.trim().toLowerCase();
+  return !!n && (n.includes(m) || m.includes(n));
+});
+const ipLink = (ip) => ip ? `<a href="https://ipinfo.io/${encodeURIComponent(ip)}" target="_blank" rel="noopener noreferrer" title="Look up who owns this IP and roughly where">${esc(ip)}</a>` : '—';
+function renderWatch() {
+  const box = $('watch'); if (!box) return;
+  const found = watchList.filter(w => w.found);
+  const banner = $('watch-banner');
+  banner.hidden = !found.length;
+  banner.innerHTML = found.map(w => `<div><b>⚠ Missing laptop is back online: ${esc(w.venue)}</b>
+    last check-in ${esc(agoIso(w.lastBeatAt))} (${esc(whenEt(w.lastBeatAt))}) from IP ${ipLink(w.lastIp)} · ${w.sightingCount} check-in${w.sightingCount === 1 ? '' : 's'} recorded</div>`).join('');
+  if (document.activeElement && box.contains(document.activeElement) && document.activeElement.tagName === 'SELECT') return;   // don't yank an open picker
+  const names = [...new Set(pastVenues().map(v => v.venue).filter(Boolean))].filter(n => !watchList.some(w => w.venue === n)).sort();
+  box.innerHTML = watchList.map(w => `
+    <div class="watch-item ${w.found ? 'watch-found' : ''}">
+      <div class="watch-name">${esc(w.venue)}</div>
+      <div class="watch-state">${w.found
+        ? `<b>Back online</b> · last ${esc(agoIso(w.lastBeatAt))} · IP ${ipLink(w.lastIp)}`
+        : `Watching since ${esc(whenEt(w.addedAt))} · not seen yet`}</div>
+      ${w.sightings.length ? `<details class="watch-log"><summary>Check-ins (${w.sightingCount})</summary><table>${w.sightings.map(s =>
+        `<tr><td>${esc(whenEt(s.at))}</td><td>${ipLink(s.ip)}</td><td>${esc(s.reason)}</td></tr>`).join('')}</table></details>` : ''}
+      <button type="button" class="watch-stop ${watchConfirm === w.id ? 'confirm' : ''}" data-watch-stop="${esc(w.id)}">${watchConfirm === w.id ? 'Tap to confirm: stop watching' : 'Found it · stop watching'}</button>
+    </div>`).join('') + `
+    <div class="watch-add">
+      <select id="watch-pick" aria-label="Venue to mark missing"><option value="">Pick a venue…</option>${names.map(n => `<option>${esc(n)}</option>`).join('')}</select>
+      <button type="button" id="watch-add" ${watchBusy ? 'disabled' : ''}>Mark missing</button>
+    </div>
+    ${watchStatus && watchStatus.lastError ? `<div class="watch-err">Not saving: ${esc(watchStatus.lastError)}</div>` : ''}`;
+}
+document.addEventListener('click', async (e) => {
+  const stop = e.target.closest('[data-watch-stop]');
+  if (stop) {
+    const id = stop.dataset.watchStop;
+    if (watchConfirm !== id) { watchConfirm = id; renderWatch(); setTimeout(() => { if (watchConfirm === id) { watchConfirm = null; renderWatch(); } }, 6000); return; }
+    watchConfirm = null;
+    const r = await fetch('/api/watch/' + encodeURIComponent(id), { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+    const j = await r.json().catch(() => ({}));
+    if (j.watch) watchList = j.watch;
+    renderWatch(); renderGrid();
+    return;
+  }
+  if (e.target.id === 'watch-add') {
+    const venue = $('watch-pick').value;
+    if (!venue || watchBusy) return;
+    watchBusy = true; renderWatch();
+    try {
+      const r = await fetch('/api/watch', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ venue }) });
+      const j = await r.json().catch(() => ({}));
+      if (j.watch) watchList = j.watch;
+    } finally { watchBusy = false; renderWatch(); renderGrid(); }
+  }
+});
 
 // ── RustDesk IDs (from /api/rustdesk, behind the board password) ──
 // Each card gets a "RustDesk" note: tap an ID to open it in RustDesk, or copy it.

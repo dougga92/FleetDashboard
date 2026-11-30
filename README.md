@@ -381,3 +381,16 @@ open it in RustDesk (`rustdesk://<id>`), or **Copy** it. The list is
 password at `/api/rustdesk`, and must be added to the deploy zip like the sound
 (see *Sale sound*). Format: `[{ "match": "<part of the venue name>", "note"?,
 "machines": [{ "label", "id", "note"? }] }]`. Edit the file and redeploy to change it.
+
+## Missing laptops (watch list)
+
+Rail section "Missing laptops": pick a venue, **Mark missing**. From then on, every
+heartbeat from that venue (matched by name, or its machineId) is recorded with the
+time and the caller's public IP (first check-in, any new IP, then at most one every
+`SIGHT_EVERY_MIN`, default 10). The board shows a red banner + "Missing" tag on the
+card, and on-call gets a text right away at ANY hour (needs the Twilio settings,
+see Alerts). Check-ins are kept for good; "Found it · stop watching" removes only
+the watch, not the record. Stored in Azure Table `WATCH_TABLE` (default `watch`) in
+the archive's storage account (same managed identity); local dev: `WATCH_FILE=./watch.json`.
+A laptop can only check in while EventPhotos is installed and configured, so a wiped
+PC stays silent.
