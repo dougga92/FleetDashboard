@@ -205,9 +205,14 @@ backupsFailed.
 ## Change history
 
 "Change history" button in the header opens a table (Date | Version | Change) of
-EventPhotos releases from the heartbeat `changelog` [{version, date, summary}]
-(EventPhotos 1.7.2+, newest first, same list at every venue). It uses the venue on
-the highest version that sends a non-empty list; with none, the button is hidden.
+EventPhotos releases. Source: the product changelog published at
+`https://eventphotostorage.blob.core.windows.net/downloads/changelog.json`
+(`{ count, entries: [{ date, version, summary }] }`, newest first; env
+`CHANGELOG_URL` overrides), fetched server-side by `GET /api/changelog` and
+cached 10 minutes (a failed refresh keeps the last good copy, retries once a
+minute). To update it, re-upload changelog.json: no redeploy. If the file can't be
+fetched, the board falls back to the `changelog` list venues send in their
+heartbeat (EventPhotos 1.7.2+, highest-version venue). Neither = button hidden.
 
 ## Open / Closed
 
@@ -265,6 +270,7 @@ Rollout: update one venue → check it → update the rest.
 | POST | `/api/heartbeat` | venues | ingest a heartbeat (sends `x-venue-key`) |
 | GET  | `/api/fleet` | board | latest snapshot + summary (behind Basic auth) |
 | GET  | `/api/history` | board | each venue's `days` list (behind Basic auth) |
+| GET  | `/api/changelog` | board | product changelog.json, cached 10 min (behind Basic auth) |
 | GET  | `/` | board | the live status board (behind Basic auth) |
 | POST / DELETE | `/api/update/:venueKey` | board | issue / cancel a remote update (JSON body; behind Basic auth) |
 | POST | `/api/alerts/test` | board | send a test text to `ALERT_TO` (behind Basic auth) |

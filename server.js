@@ -15,6 +15,7 @@ const notifier = require('./notifier');   // texts on-call for critical alerts +
 const updater = require('./updater');           // remote "update now" over the heartbeat reply
 const mailEvents = require('./mailEvents');     // per-email delivery log from venue heartbeats
 const weather = require('./weather');           // weather for each reported night (Open-Meteo history)
+const changelog = require('./changelog');       // product changelog.json from blob storage (cached)
 const archive = require('./archive');           // every night saved for good (Azure Table Storage)
 const watch = require('./watch');               // missing (stolen/lost) venue laptops: sightings + IPs
 
@@ -207,6 +208,10 @@ app.get('/api/fleet', dashAuth, (_req, res) => {
 // resends the list every heartbeat, so a restart loses nothing once venues report.
 const MAX_DAYS = 120;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+app.get('/api/changelog', dashAuth, async (_req, res) => {
+  const c = await changelog.get();
+  res.status(c.ok ? 200 : 502).json(c);
+});
 app.get('/api/mail', dashAuth, (_req, res) => res.json(mailEvents.snapshot(Date.now(), [...fleet.values()])));
 
 // The nights a venue sends now: days[] plus the fresher `today` (same date wins).

@@ -571,35 +571,51 @@ function card(v, sale) {
     </div>`;
 }
 
-// ── Change history: EventPhotos `changelog` [{version, date, summary}] (venue 1.7.2+) ──
-// Every venue sends the same product changelog; use the one from the venue on the
-// highest version so it matches the newest deployed build. Absent/empty = button hidden.
-let changeSource = null;           // { venue, version, rows }
+// ── Change history ──
+// Main source: the product changelog.json in blob storage, via /api/changelog
+// (server-cached 10 min). Fallback: the `changelog` [{version, date, summary}] that
+// EventPhotos 1.7.2+ venues send, from the venue on the highest version.
+// Neither available = button hidden.
+const CHANGELOG_MS = 5 * 60 * 1000;
+let fileChangelog = null;          // { rows, fetchedAt } from /api/changelog, null if unavailable
+let fileChangelogAt = 0;
+let changeSource = null;           // { label, rows }
+async function loadChangelog() {
+  fileChangelogAt = Date.now();
+  try {
+    const r = await fetch('/api/changelog', { headers: { Accept: 'application/json' } });
+    const j = await r.json();
+    fileChangelog = j && j.ok && Array.isArray(j.entries) && j.entries.length ? { rows: j.entries, fetchedAt: j.fetchedAt } : null;
+  } catch { fileChangelog = null; }
+  renderChangesBtn();
+}
 function pickChangelog(venues) {
+  if (fileChangelog) return { label: 'product changelog', rows: fileChangelog.rows };
   let best = null;
   for (const v of venues || []) {
     const rows = Array.isArray(v.changelog) ? v.changelog.filter(r => r && typeof r === 'object' && (r.version || r.summary)) : [];
     if (!rows.length) continue;
     if (!best || (v.version && (!best.version || cmpVersion(v.version, best.version) > 0))) best = { venue: v.venue, version: v.version, rows };
   }
-  return best;
+  return best ? { label: `from ${String(best.venue || 'a venue').split(' - ')[0]}${best.version ? ' · v' + best.version : ''}`, rows: best.rows } : null;
 }
 function renderChangesBtn() {
+  try { changeSource = pickChangelog(lastVenues); } catch { changeSource = null; }
   const b = $('changes-btn');
   if (b) b.hidden = !changeSource;
   if (!changeSource && $('changes').open) $('changes').close();
 }
 function renderChanges() {
   const src = changeSource;
-  $('changes-src').textContent = src ? `from ${String(src.venue || 'a venue').split(' - ')[0]}${src.version ? ' · v' + src.version : ''}` : '';
-  if (!src) { $('changes-body').innerHTML = '<p class="empty">No venue reports its change history yet (needs EventPhotos 1.7.2+).</p>'; return; }
+  $('changes-src').textContent = src ? src.label : '';
+  if (!src) { $('changes-body').innerHTML = '<p class="empty">Change history is not available right now.</p>'; return; }
   const day = (d) => (typeof d === 'string' && d ? d.slice(0, 10) : '—');
   $('changes-body').innerHTML = `<table class="changes-table">
       <thead><tr><th>Date</th><th>Version</th><th>Change</th></tr></thead>
-      <tbody>${src.rows.map(r => `<tr><td class="nowrap">${esc(day(r.date))}</td><td class="nowrap">${r.version ? 'v' + esc(r.version) : '—'}</td><td>${esc(r.summary || '')}</td></tr>`).join('')}</tbody>
+      <tbody>${src.rows.map(r => `<tr><td class="nowrap">${esc(day(r.date))}</td><td class="nowrap">${r.version ? 'v' + esc(String(r.version).replace(/^v/i, '')) : '—'}</td><td>${esc(r.summary || '')}</td></tr>`).join('')}</tbody>
     </table>`;
 }
-$('changes-btn').addEventListener('click', () => { renderChanges(); $('changes').showModal(); $('changes-body').scrollTop = 0; });
+$('changes-btn').addEventListener('click', () => { renderChangesBtn(); renderChanges(); $('changes').showModal(); $('changes-body').scrollTop = 0; });
 $('changes-close').addEventListener('click', () => $('changes').close());
 $('changes').addEventListener('click', (e) => { if (e.target === $('changes')) $('changes').close(); });   // click the backdrop
 
@@ -613,7 +629,7 @@ async function tick() {
     lastVenues = data.venues;
     lastSummary = data.summary;
     renderHealthChips(data.summary);
-    try { changeSource = pickChangelog(data.venues); } catch { changeSource = null; }
+    if (Date.now() - fileChangelogAt > CHANGELOG_MS) loadChangelog();
     renderChangesBtn();
     notifierState = data.notifier || null;
     watchList = Array.isArray(data.watch) ? data.watch : [];
