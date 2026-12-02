@@ -15,10 +15,20 @@
     </div>
     <div class="health-chips" id="health-chips" aria-label="License and backup health"></div>
     <div class="top-right">
+      <button type="button" id="changes-btn" class="changes-btn" hidden title="EventPhotos release history (from the newest venue build)">Change history</button>
       <span id="updated" class="updated">connecting…</span>
       <span id="live" class="live-dot" title="auto-refreshing"></span>
     </div>
   </header>
+
+  <dialog id="changes" class="changes" aria-labelledby="changes-title">
+    <div class="changes-head">
+      <h2 id="changes-title">Change history</h2>
+      <span class="changes-src" id="changes-src"></span>
+      <button type="button" class="fly-close" id="changes-close" aria-label="Close">×</button>
+    </div>
+    <div class="changes-body" id="changes-body"></div>
+  </dialog>
 
   <div class="shell">
     <aside class="rail" aria-label="Fleet summary and charts">

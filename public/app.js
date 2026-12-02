@@ -571,6 +571,38 @@ function card(v, sale) {
     </div>`;
 }
 
+// ── Change history: EventPhotos `changelog` [{version, date, summary}] (venue 1.7.2+) ──
+// Every venue sends the same product changelog; use the one from the venue on the
+// highest version so it matches the newest deployed build. Absent/empty = button hidden.
+let changeSource = null;           // { venue, version, rows }
+function pickChangelog(venues) {
+  let best = null;
+  for (const v of venues || []) {
+    const rows = Array.isArray(v.changelog) ? v.changelog.filter(r => r && typeof r === 'object' && (r.version || r.summary)) : [];
+    if (!rows.length) continue;
+    if (!best || (v.version && (!best.version || cmpVersion(v.version, best.version) > 0))) best = { venue: v.venue, version: v.version, rows };
+  }
+  return best;
+}
+function renderChangesBtn() {
+  const b = $('changes-btn');
+  if (b) b.hidden = !changeSource;
+  if (!changeSource && $('changes').open) $('changes').close();
+}
+function renderChanges() {
+  const src = changeSource;
+  $('changes-src').textContent = src ? `from ${String(src.venue || 'a venue').split(' - ')[0]}${src.version ? ' · v' + src.version : ''}` : '';
+  if (!src) { $('changes-body').innerHTML = '<p class="empty">No venue reports its change history yet (needs EventPhotos 1.7.2+).</p>'; return; }
+  const day = (d) => (typeof d === 'string' && d ? d.slice(0, 10) : '—');
+  $('changes-body').innerHTML = `<table class="changes-table">
+      <thead><tr><th>Date</th><th>Version</th><th>Change</th></tr></thead>
+      <tbody>${src.rows.map(r => `<tr><td class="nowrap">${esc(day(r.date))}</td><td class="nowrap">${r.version ? 'v' + esc(r.version) : '—'}</td><td>${esc(r.summary || '')}</td></tr>`).join('')}</tbody>
+    </table>`;
+}
+$('changes-btn').addEventListener('click', () => { renderChanges(); $('changes').showModal(); $('changes-body').scrollTop = 0; });
+$('changes-close').addEventListener('click', () => $('changes').close());
+$('changes').addEventListener('click', (e) => { if (e.target === $('changes')) $('changes').close(); });   // click the backdrop
+
 async function tick() {
   try {
     const r = await fetch('/api/fleet', { headers: { Accept: 'application/json' } });
@@ -581,6 +613,8 @@ async function tick() {
     lastVenues = data.venues;
     lastSummary = data.summary;
     renderHealthChips(data.summary);
+    try { changeSource = pickChangelog(data.venues); } catch { changeSource = null; }
+    renderChangesBtn();
     notifierState = data.notifier || null;
     watchList = Array.isArray(data.watch) ? data.watch : [];
     watchStatus = data.watchStatus || null;

@@ -202,6 +202,13 @@ phones), from `/api/fleet` summary: licensesExpiringSoon, licensesExpired,
 onWildcard, licensesUnknown, backupsMissing (online venues), backupsStale,
 backupsFailed.
 
+## Change history
+
+"Change history" button in the header opens a table (Date | Version | Change) of
+EventPhotos releases from the heartbeat `changelog` [{version, date, summary}]
+(EventPhotos 1.7.2+, newest first, same list at every venue). It uses the venue on
+the highest version that sends a non-empty list; with none, the button is hidden.
+
 ## Open / Closed
 
 Under each card's status pill: **Open · till 9:30 pm**, **Closed · opens 6 pm**, or
