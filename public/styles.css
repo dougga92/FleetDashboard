@@ -588,3 +588,19 @@ body.vr-open .fly-launch { background: rgba(57,135,229,.14); border-color: rgba(
 .watch-banner b { color: #fff; }
 .watch-banner[hidden] { display: none; }   /* display:flex above would otherwise beat the hidden attribute */
 .missing-tag { font-size: 0.65rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #fff; background: var(--red); border-radius: 999px; padding: 2px 8px; vertical-align: middle; }
+
+/* License + off-site backup health badges (card row + header chips) */
+.health { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; }
+.hb { font-size: 0.72rem; font-weight: 700; font-variant-numeric: tabular-nums; padding: 2px 8px; border-radius: 999px; white-space: nowrap; border: 1px solid transparent; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.hb-ok   { color: var(--green); background: rgba(34,197,94,.12); border-color: rgba(34,197,94,.4); }
+.hb-warn { color: var(--amber); background: rgba(251,191,36,.12); border-color: rgba(251,191,36,.45); }
+.hb-bad  { color: #fff; background: var(--red); }
+.hb-none { color: var(--muted); background: rgba(148,163,184,.1); border-color: rgba(148,163,184,.3); }
+.health-chips { display: flex; flex-wrap: nowrap; gap: 6px; justify-content: center; flex: 1; min-width: 0; padding: 0 12px; overflow-x: auto; scrollbar-width: none; }
+.health-chips::-webkit-scrollbar { display: none; }
+.health-chips .hb { flex: 0 0 auto; }
+.health-rail { display: none; }
+@media (max-width: 860px) {
+  .top > .health-chips { display: none; }
+  .health-rail { display: flex; flex-wrap: wrap; justify-content: flex-start; padding: 0; margin: 0 0 10px; overflow: visible; }
+}

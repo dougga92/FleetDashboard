@@ -184,6 +184,24 @@ Green = newest any venue reports; amber = behind it; red = missing, won't run, o
 old for `--page` (pre-0.5.0, every print fails). Dashed "FotoPrint ?" = the venue
 doesn't report it yet. Hidden for digital-only venues.
 
+## License + off-site backup
+
+Each card shows a license badge and a backup badge from two optional heartbeat
+fields (EventPhotos 1.6.1+; absent on older builds, null on a venue-side error):
+
+    license: { state: "valid"|"grace"|"invalid", expiresAt, daysLeft, venue }
+    backup:  { configured, at, ok, bytes, ageHours, error }
+
+License: green valid & >30 days left; amber grace or ≤30 days (renewal due);
+red invalid or expired; grey "Lic: —" if not reported. A license whose "Licensed
+to" name is the shared "Fotomentum Fleet" (env `WILDCARD_LICENSE`) also gets an
+amber "Not migrated" tag. Backup: grey "No backup" if not set up / not reported,
+green "Backed up Nh ago" (<48 h), amber "Backup stale" (≥48 h), red "Backup
+failed: <error>". Problem counts show as chips in the header (in the rail on
+phones), from `/api/fleet` summary: licensesExpiringSoon, licensesExpired,
+onWildcard, licensesUnknown, backupsMissing (online venues), backupsStale,
+backupsFailed.
+
 ## Open / Closed
 
 Under each card's status pill: **Open · till 9:30 pm**, **Closed · opens 6 pm**, or

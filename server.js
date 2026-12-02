@@ -27,6 +27,8 @@ const INGEST_KEY  = process.env.INGEST_KEY || '';                 // shared venu
 const DASH_USER   = process.env.DASHBOARD_USER || 'admin';
 const DASH_PASS   = process.env.DASHBOARD_PASSWORD || '';          // '' = board is open (dev only)
 const OFFLINE_AFTER_MS = (Number(process.env.OFFLINE_AFTER_SEC) || 150) * 1000; // stale => "offline"
+// The shared wildcard license every box started on; each venue is moving to its own.
+const WILDCARD_LICENSE = (process.env.WILDCARD_LICENSE || 'Fotomentum Fleet').trim().toLowerCase();
 // The "S" (server) dot on a venue card goes red once its last heartbeat is older
 // than this. Measured from when THIS dashboard received the heartbeat, not the
 // venue's own sentAt, so a venue PC with a drifting clock can't show a false red.
@@ -146,6 +148,22 @@ app.get('/api/fleet', dashAuth, (_req, res) => {
   const todayTax = taxSum(v => v.today, countedToday), eventTax = taxSum(v => v.eventTotals, withEvent);
   const todayRevenue = round2(sum(v => v.today && v.today.revenue, countedToday));
   const eventRevenue = round2(sum(v => v.eventTotals.revenue, withEvent));
+  // License + off-site backup health (heartbeat `license` / `backup`, EventPhotos 1.6.1+).
+  // Both are optional and may be null on a venue error: anything missing counts as unknown.
+  const lic = (v) => (v.license && typeof v.license === 'object' ? v.license : null);
+  const bk  = (v) => (v.backup && typeof v.backup === 'object' ? v.backup : null);
+  const daysLeft = (l) => (l && l.daysLeft != null && Number.isFinite(Number(l.daysLeft)) ? Number(l.daysLeft) : null);
+  const licExpired = (l) => !!l && (l.state === 'invalid' || (daysLeft(l) !== null && daysLeft(l) < 0));
+  const live = venues.filter(v => !v.saved);
+  const health = {
+    licensesExpiringSoon: live.filter(v => { const l = lic(v); return l && l.state === 'valid' && !licExpired(l) && daysLeft(l) !== null && daysLeft(l) <= 30; }).length,
+    licensesExpired:      live.filter(v => licExpired(lic(v))).length,
+    onWildcard:           live.filter(v => { const l = lic(v); return l && typeof l.venue === 'string' && l.venue.trim().toLowerCase() === WILDCARD_LICENSE; }).length,
+    licensesUnknown:      live.filter(v => !lic(v)).length,
+    backupsMissing:       reporting.filter(v => { const b = bk(v); return !b || b.configured !== true; }).length,
+    backupsStale:         live.filter(v => { const b = bk(v); return b && b.configured === true && b.ok === true && Number(b.ageHours) >= 48; }).length,
+    backupsFailed:        live.filter(v => { const b = bk(v); return b && b.configured === true && b.ok === false; }).length,
+  };
   res.json({
     venues,
     summary: {
@@ -170,6 +188,7 @@ app.get('/api/fleet', dashAuth, (_req, res) => {
       allEmails,
       allEmailsSince,
       eventEmailVenues: withEventAll.length,
+      ...health,
     },
     offlineAfterSec: OFFLINE_AFTER_MS / 1000,
     generatedAt: new Date().toISOString(),

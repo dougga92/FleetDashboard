@@ -443,6 +443,81 @@ function weatherChip(v) {
       </div>`;
 }
 
+// ── License + off-site backup health (heartbeat `license` / `backup`, EventPhotos 1.6.1+) ──
+// Both fields are optional (absent on older builds, null on a venue-side error):
+// anything missing or odd renders as a grey "unknown" badge, never an error.
+const WILDCARD_LICENSE = 'fotomentum fleet';    // the shared license every box started on
+const finiteNum = (x) => (x != null && x !== '' && Number.isFinite(Number(x)) ? Number(x) : null);
+function licenseBadge(v) {
+  const l = v.license && typeof v.license === 'object' ? v.license : null;
+  if (!l) return '<span class="hb hb-none" title="License not reported (venue needs EventPhotos 1.6.1+)">Lic: —</span>';
+  const days = finiteNum(l.daysLeft);
+  const exp = typeof l.expiresAt === 'string' && l.expiresAt ? l.expiresAt.slice(0, 10) : null;
+  const wildcard = typeof l.venue === 'string' && l.venue.trim().toLowerCase() === WILDCARD_LICENSE;
+  let cls, note;
+  if (l.state === 'invalid' || (days !== null && days < 0)) { cls = 'hb-bad'; note = l.state === 'invalid' ? 'License invalid' : 'License expired'; }
+  else if (l.state === 'grace' || (l.state === 'valid' && days !== null && days <= 30)) { cls = 'hb-warn'; note = l.state === 'grace' ? 'License in grace period: renewal due' : 'Renewal due'; }
+  else if (l.state === 'valid') { cls = 'hb-ok'; note = 'License valid'; }
+  else { cls = 'hb-none'; note = 'License state unknown'; }
+  const text = exp ? `Lic: exp ${exp}${days !== null ? ` (${days}d)` : ''}` : l.state === 'valid' ? 'Lic: no expiry' : `Lic: ${l.state || '?'}`;
+  if (l.venue) note += ` · Licensed to ${l.venue}`;
+  return `<span class="hb ${cls}" title="${esc(note)}">${esc(text)}</span>` +
+    (wildcard ? '<span class="hb hb-warn hb-mig" title="Still on the shared Fotomentum Fleet license: move this venue to its own license">Not migrated</span>' : '');
+}
+function hoursAgo(h) {
+  if (h < 1) return 'under 1h ago';
+  if (h < 48) return Math.round(h) + 'h ago';
+  return Math.round(h / 24) + 'd ago';
+}
+function backupBadge(v) {
+  const b = v.backup && typeof v.backup === 'object' ? v.backup : null;
+  if (!b || b.configured !== true) return `<span class="hb hb-none" title="${b ? 'No off-site backup URL set on this box' : 'Backup not reported (venue needs EventPhotos 1.6.1+)'}">No backup</span>`;
+  // Hours since the last attempt: the venue's ageHours plus how old this heartbeat is.
+  let age = finiteNum(b.ageHours);
+  if (age === null && b.at && !Number.isNaN(Date.parse(b.at))) age = (Date.now() - Date.parse(b.at)) / 3600000;
+  else if (age !== null) age += (Number(v.ageSec) || 0) / 3600;
+  const when = b.at && !Number.isNaN(Date.parse(b.at)) ? ' · last attempt ' + new Date(b.at).toLocaleString() : '';
+  const size = finiteNum(b.bytes) !== null ? ' · ' + fmtBytes(Number(b.bytes)) : '';
+  if (b.ok === false) {
+    const err = String(b.error || 'unknown error');
+    return `<span class="hb hb-bad" title="${esc('Backup failed: ' + err + when)}">Backup failed: ${esc(err.length > 40 ? err.slice(0, 39) + '…' : err)}</span>`;
+  }
+  if (b.ok === true) {
+    if (age !== null && finiteNum(b.ageHours) !== null && Number(b.ageHours) >= 48)
+      return `<span class="hb hb-warn" title="${esc('Last good backup is old' + when + size)}">Backup stale (${Math.round(Number(b.ageHours))}h)</span>`;
+    return `<span class="hb hb-ok" title="${esc('Off-site backup OK' + when + size)}">Backed up${age !== null ? ' ' + hoursAgo(age) : ''}</span>`;
+  }
+  return `<span class="hb hb-none" title="Backup set up but no attempt reported yet">Backup: not run yet</span>`;
+}
+function fmtBytes(n) {
+  if (!(n >= 0)) return '';
+  const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0;
+  while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+  return (i ? n.toFixed(1) : n) + ' ' + u[i];
+}
+function healthRow(v) {
+  if (v.saved) return '';
+  try { return `<div class="health">${licenseBadge(v)}${backupBadge(v)}</div>`; }
+  catch (e) { return ''; }               // never let odd data break the card
+}
+// Header chips: fleet counts from /api/fleet summary. Only problems show; none = one green chip.
+function renderHealthChips(s) {
+  const els = [$('health-chips'), $('health-rail')].filter(Boolean);
+  if (!els.length || !s) return;
+  const n = (k) => Number(s[k]) || 0;
+  const chips = [
+    ['licensesExpired', 'bad', 'license expired', 'licenses expired', 'License invalid or past its expiry date'],
+    ['licensesExpiringSoon', 'warn', 'license due ≤30d', 'licenses due ≤30d', 'Valid licenses expiring within 30 days'],
+    ['onWildcard', 'warn', 'on shared license', 'on shared license', 'Still on the shared Fotomentum Fleet license (not migrated)'],
+    ['backupsFailed', 'bad', 'backup failed', 'backups failed', 'Last off-site backup attempt failed'],
+    ['backupsStale', 'warn', 'backup stale', 'backups stale', 'Last good backup is 48h or older'],
+    ['backupsMissing', 'none', 'no backup', 'no backup', 'Online venues with no off-site backup set up (or not reporting it yet)'],
+  ].filter(([k]) => n(k) > 0)
+   .map(([k, cls, one, many, tip]) => `<span class="hb hb-${cls}" title="${esc(tip)}">${n(k)} ${n(k) === 1 ? one : many}</span>`);
+  const html = chips.length ? chips.join('') : (s.total ? '<span class="hb hb-ok" title="Every venue: license valid, backup recent">Licenses + backups OK</span>' : '');
+  for (const el of els) el.innerHTML = html;
+}
+
 function card(v, sale) {
   const t = v.today || {};
   return `
@@ -487,6 +562,7 @@ function card(v, sale) {
         ${v.saved ? '' : rustdeskBlock(v) + lastSaleChip(v)}
       </div>
 
+      ${healthRow(v)}
       ${v.saved ? `<div class="card-foot"><span class="meta">Not reporting now · last night ${esc(dayName(v.lastDate))}</span></div>` : `<div class="card-foot">
         ${machinesRow(v)}
         <span class="meta">${v.online ? 'updated ' + ago(v.ageSec) : 'last seen ' + ago(v.ageSec)}</span>
@@ -504,6 +580,7 @@ async function tick() {
     remoteUpdateMin = data.remoteUpdateMin || null;
     lastVenues = data.venues;
     lastSummary = data.summary;
+    renderHealthChips(data.summary);
     notifierState = data.notifier || null;
     watchList = Array.isArray(data.watch) ? data.watch : [];
     watchStatus = data.watchStatus || null;
