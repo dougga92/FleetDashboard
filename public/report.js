@@ -264,6 +264,8 @@ function renderReport() {
       ${byVenue(per, rep.day)}
     </section>` : ''}
 
+    ${rep.day ? '' : recordsSection(all, fleet ? fleetNights('all').per : null)}
+
     <section class="vr-sec">
       <h3>Sale nights <span class="vr-sub">${esc(scopeName)}${fleet ? ' · whole fleet' : ''}</span></h3>
       ${inScope.length ? calendar(inScope, maxNight) + `<h4>By night of the week</h4>${weekdays(inScope)}` : '<p class="vr-none-txt">No nights reported yet. Past nights appear once venues send their daily history.</p>'}

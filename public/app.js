@@ -87,7 +87,7 @@ function renderSummary(s) {
     { label: 'Avg per order', value: avgText(s.eventNet ?? s.eventRevenue, s.eventOrders), cls: '',
       sub: `all events · today ${avgText(s.todayNet ?? s.todayRevenue, s.todayOrders)}` },
     { label: "Today's sales", value: money(s.todayNet ?? s.todayRevenue), cls: '',
-      sub: `no tax · ${s.todayOrders} order${s.todayOrders === 1 ? '' : 's'}${exclNote(s.excluded)}${notTodayNote(s.notToday)}${taxMissNote(s.taxMissing)}` },
+      sub: `no tax · ${s.todayOrders} order${s.todayOrders === 1 ? '' : 's'}${exclNote(s.excluded)}${notTodayNote(s.notToday)}${taxMissNote(s.taxMissing)}${typeof fleetRecordNote === 'function' ? fleetRecordNote() : ''}` },
     { label: 'Tax today', value: money(s.todayTax), cls: '',
       sub: `all events ${money(s.eventTax)}${exclNote(s.excluded)}` },
     { label: 'Emails sent, all dates', value: num(s.allEmails), cls: '',
@@ -545,6 +545,7 @@ function card(v, sale) {
         </div>
         ${counts(v) ? '' : '<span class="not-total" title="Toy-donation prints and digitals: left out of the fleet totals">not in fleet totals</span>'}
       </div>
+      ${typeof recordTag === 'function' ? recordTag(v) : ''}
 
       ${eventBlock(v)}
 

@@ -54,3 +54,74 @@ CHARTS.splice(3, 0, {
   },
   fmt: n => '$' + Math.round(n).toLocaleString() + '/h',
 });
+
+// ── Records ──
+// Best nights ever (every saved night, every season), longest run of nights with a
+// sale, best night of the week. A venue whose live night has passed its best shows
+// "🏆 Best night ever" on its card; the fleet's on the Today's sales tile. A record
+// needs at least MIN_RECORD_NIGHTS earlier nights with a sale, so a new venue's
+// second night isn't a "record".
+const MIN_RECORD_NIGHTS = 3;
+const sold = (nights) => nights.filter(d => d.orders > 0);
+const bestBy = (list, f) => list.reduce((b, d) => (f(d) != null && (!b || f(d) > f(b)) ? d : b), null);
+function recordsOf(nights) {
+  const s = sold(nights);
+  let run = 0, best = 0, end = null;
+  for (const d of nights) {   // oldest first; a night open with no sale ends the run
+    run = d.orders > 0 ? run + 1 : 0;
+    if (run > best) { best = run; end = d.date; }
+  }
+  const wd = Array.from({ length: 7 }, () => ({ net: 0, n: 0 }));
+  for (const d of s) { if (d.live) continue; const i = dateObj(d.date).getDay(); wd[i].net += d.net; wd[i].n++; }
+  const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const bestWd = wd.map((x, i) => ({ i, avg: x.n >= 2 ? x.net / x.n : null, n: x.n })).filter(x => x.avg != null).sort((a, b) => b.avg - a.avg)[0];
+  return {
+    sales: bestBy(s, d => d.net), orders: bestBy(s, d => d.orders),
+    hour: bestBy(s.filter(d => !d.live), d => perHour(d.net, d.open)),
+    streak: best, streakEnd: end, weekday: bestWd ? { name: names[bestWd.i], avg: bestWd.avg, n: bestWd.n } : null,
+  };
+}
+// Is the live night a new record? → { prev } (the earlier best night) | null
+function liveRecord(nights) {
+  const live = nights.find(d => d.live);
+  const before = sold(nights.filter(d => !d.live));
+  if (!live || live.orders <= 0 || before.length < MIN_RECORD_NIGHTS) return null;
+  const prev = bestBy(before, d => d.net);
+  return live.net > prev.net ? { prev } : null;
+}
+function recordTag(v) {
+  if (v.saved) return '';
+  const nights = venueNights(v);
+  if (viewDate) {   // a past night: was it (still) the best ever?
+    const s = sold(nights);
+    const best = bestBy(s, d => d.net);
+    return best && best.date === viewDate && s.length > MIN_RECORD_NIGHTS ? '<div class="record-line">🏆 Best night ever</div>' : '';
+  }
+  const r = liveRecord(nights);
+  return r ? `<div class="record-line" title="Best night before tonight: ${esc(dayName(r.prev.date))}, ${esc(money(r.prev.net))}">🏆 Best night ever · beat ${esc(shortDay(r.prev.date))} (${esc(dollars(r.prev.net))})</div>` : '';
+}
+function fleetRecordNote() {
+  const r = liveRecord(fleetNights('all').nights);
+  return r ? ` · 🏆 fleet record (beat ${shortDay(r.prev.date)}, ${dollars(r.prev.net)})` : '';
+}
+function recordsSection(nights, per) {
+  const r = recordsOf(nights);
+  if (!r.sales) return '';
+  const night = (d, val, label) => d ? `<button type="button" class="vr-rec" data-day="${d.date}"><span class="tile-label">${label}</span><span class="vr-rec-val">${esc(val)}</span><span class="tile-sub">${esc(dayName(d.date))}${d.live ? ' · live' : ''}</span></button>` : '';
+  const cell = (val, label, sub) => `<div class="vr-rec"><span class="tile-label">${label}</span><span class="vr-rec-val">${esc(val)}</span><span class="tile-sub">${esc(sub)}</span></div>`;
+  const venues = per ? per.filter(x => counts(x.v)).map(x => ({ v: x.v, best: bestBy(sold(x.nights), d => d.net), n: sold(x.nights).length })).filter(x => x.best).sort((a, b) => b.best.net - a.best.net) : [];
+  return `<section class="vr-sec">
+    <h3>Records <span class="vr-sub">every night saved${per ? ' · whole fleet' : ''}</span></h3>
+    <div class="vr-recs">
+      ${night(r.sales, dollars(r.sales.net), 'Best night')}
+      ${night(r.orders, plural(r.orders.orders, 'order'), 'Most orders')}
+      ${r.hour ? night(r.hour, perHourText(r.hour.net, r.hour.open), 'Best per open hour') : ''}
+      ${cell(plural(r.streak, 'night'), 'Longest run of sales', r.streakEnd ? 'ended ' + shortDay(r.streakEnd) : '')}
+      ${r.weekday ? cell(r.weekday.name, 'Best night of the week', `avg ${dollars(Math.round(r.weekday.avg))} · ${r.weekday.n} nights`) : ''}
+    </div>
+    ${venues.length ? `<h4>Each venue's best night</h4><div class="vr-table-wrap"><table class="vr-table vr-venues"><thead><tr><th>Venue</th><th>Night</th><th>Sales</th><th>Orders</th></tr></thead><tbody>
+      ${venues.map(x => `<tr data-venue="${esc(keyOf(x.v))}" tabindex="0" title="Open ${esc(x.v.venue)}'s report"><td>${esc(shortName(x.v))}</td><td class="nowrap">${esc(dayName(x.best.date))}${x.best.live ? ' <span class="vr-live">live</span>' : ''}</td><td class="nowrap">${money(x.best.net)}</td><td>${num(x.best.orders)}</td></tr>`).join('')}
+    </tbody></table></div>` : ''}
+  </section>`;
+}
+
