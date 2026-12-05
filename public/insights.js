@@ -16,7 +16,11 @@
 //   2. the hours the board recorded each sale in (saleHours.js, since v1.26.0):
 //      open on the hour of the first sale, close by the hour of the last;
 //   3. neither: assumed 6–9 pm (most venues open at 6), flagged "assumed".
-// Tonight counts up to now, or to the inferred close once that has passed.
+// Venues flagged spanHours (server SPAN_HOURS, default AJ's Waltz Photo: Santa only,
+// his own very different hours) skip the 9/10 pm rule: open = first sale, close =
+// last sale. By recorded hour only, both are taken as the middle of their hour.
+// Tonight counts up to now, or to the inferred close once that has passed
+// (span venues: up to the last sale so far).
 // At least half an hour per night, so one late sale can't read as $1,000s an hour.
 // "Test Test" orders never count: the venue voids them the instant they're placed.
 const ASSUMED_OPEN = [18, 21];
@@ -43,6 +47,11 @@ function openHours(v, d) {
   if (!(d.orders > 0)) return { open: 0, openKnown: true, closed: true };
   const live = !v.saved && d.date === liveDate(v);
   const sp = saleSpan(v, d);
+  if (v.spanHours && sp) {   // first sale → last sale, nothing added
+    const mid = sp.how === 'hours' ? 0.5 : 0;
+    const from = sp.first + mid, to = sp.last + mid;
+    return { open: Math.max(MIN_OPEN_H, to - from), openKnown: true, closed: false, openFrom: from, openTo: Math.max(to, from + MIN_OPEN_H), span: true };
+  }
   const start = sp ? sp.first : ASSUMED_OPEN[0];
   // By hour only: a sale in the 8 pm hour closes at 9, one in the 9 pm hour at 10.
   let end = !sp ? ASSUMED_OPEN[1] : sp.how === 'times' ? closeFor(sp.last) : sp.last < 21 ? 21 : sp.last < 22 ? 22 : sp.last + 1;
@@ -58,7 +67,8 @@ function perHourSub(all) {
   const hrs = nights.reduce((s, d) => s + d.open, 0);
   const guessed = nights.filter(d => !d.openKnown).length;
   const one = nights.length === 1 && nights[0].openFrom != null ? ` · ${clockText(nights[0].openFrom)}–${clockText(nights[0].openTo)}` : '';
-  return `${hrsText(hrs)} open${nights.length > 1 ? ` · ${plural(nights.length, 'night')}` : one}` +
+  const span = nights.some(d => d.span) ? ' · first → last sale' : '';
+  return `${hrsText(hrs)} open${nights.length > 1 ? ` · ${plural(nights.length, 'night')}` : one}${span}` +
     (guessed ? ` · <span title="No sale times for ${guessed === nights.length ? 'these nights' : guessed + ' of these nights'} yet: assumed 6–9 pm. Hours are first sale → 9 pm (10 pm if any sale after 9)">${guessed === nights.length ? '6–9 pm assumed' : guessed + ' assumed 6–9 pm'}</span>` : '');
 }
 const clockText = (h) => { const H = Math.floor(h) % 24, M = Math.round((h % 1) * 60); return `${((H + 11) % 12) + 1}${M ? ':' + String(M).padStart(2, '0') : ''}${H < 12 ? 'am' : 'pm'}`; };

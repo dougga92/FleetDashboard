@@ -434,6 +434,9 @@ Worked out in the browser (`public/insights.js`) from the nights the board alrea
   closed (left out). Sale times: venue `days[]`/`today` `firstSale`/`lastSale`
   (venue-local "HH:MM", saved in the archive) when sent, else the hours `saleHours.js`
   recorded, else assumed 6–9 pm (flagged). Tonight counts up to now. Min ½ h a night.
+  Venues matched by `SPAN_HOURS` (comma-separated name match, default `Waltz Photo`:
+  AJ is Santa only, with his own hours) skip the 9/10 pm rule: open = first sale,
+  close = last sale.
 - **Records**: best night / most orders / best per open hour / most nights in a row
   (back-to-back days with a sale) / best weekday, over every saved night. "🏆 Best night ever" on a card (and fleet record
   on the Today's sales tile) once tonight beats the best of 3+ earlier sale nights.

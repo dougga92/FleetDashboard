@@ -41,6 +41,11 @@ const PORT = process.env.PORT || 3000;
 // AJ's Waltz Photo, which gives prints/digitals away for toy donations.
 const TOTALS_EXCLUDE = (process.env.TOTALS_EXCLUDE ?? 'Waltz Photo').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
 const inTotals = (v) => !TOTALS_EXCLUDE.some(x => String(v.venue || '').toLowerCase().includes(x));
+// Venues whose open hours are just first sale → last sale (no 9/10 pm close rule):
+// Santa-only venues with their own hours, unlike the ballpark venues where Santa is
+// one of many attractions. Comma-separated name match. Default: AJ's Waltz Photo.
+const SPAN_HOURS = (process.env.SPAN_HOURS ?? 'Waltz Photo').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+const spanHours = (v) => SPAN_HOURS.some(x => String(v.venue || '').toLowerCase().includes(x));
 // Digital-only venues (no printers at all). Their printer / print-agent alerts
 // ("No active printers configured", "Print agent never started") are expected, so
 // they're dropped at ingest: not shown on the board, never texted. Comma-separated,
@@ -111,7 +116,7 @@ app.get('/api/fleet', dashAuth, (_req, res) => {
       const dd = Array.isArray(days) ? days : [];
       const allEmails = dd.length ? dd.reduce((t, d) => t + countOf(d && d.emails), 0) : null;
       const emailsSince = dd.reduce((m, d) => (d && d.date && (!m || d.date < m) ? d.date : m), null);
-      return { ...v, ageSec, inTotals: inTotals(v), allEmails, emailsSince, dayCount: dd.length, online: (now - v.receivedAt) < OFFLINE_AFTER_MS,
+      return { ...v, ageSec, inTotals: inTotals(v), spanHours: spanHours(v), allEmails, emailsSince, dayCount: dd.length, online: (now - v.receivedAt) < OFFLINE_AFTER_MS,
                serverFresh: (now - v.receivedAt) <= SERVER_FRESH_MS,
                remoteUpdate: updater.statusFor(venueKey(v), now), canUpdate: updater.eligible(v),
                hours: notifier.venueHours(v, now) };
@@ -280,7 +285,7 @@ app.get('/api/history', dashAuth, (_req, res) => {
   const saved = [...byName].filter(([n]) => !liveNames.has(n)).map(([, list]) => {
     const nights = savedNights(list.sort((a, b) => String(b.last).localeCompare(String(a.last))).map(x => x.key));
     const venue = list[0].venue;
-    return { key: 'saved:' + nameOf(venue), venue, saved: true, inTotals: inTotals({ venue }), taxRate: list[0].taxRate,
+    return { key: 'saved:' + nameOf(venue), venue, saved: true, inTotals: inTotals({ venue }), spanHours: spanHours({ venue }), taxRate: list[0].taxRate,
       lastDate: nights[0] ? nights[0].date : null, event: (nights[0] || {}).event || '', todayDate: null,
       days: nights.map(stripRec), savedNights: nights.length,
       weather: Object.fromEntries(nights.filter(r => r.weather).map(r => [r.date, r.weather])) };
