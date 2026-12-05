@@ -13,6 +13,7 @@
 // identity (role: Storage Table Data Contributor); no keys. ARCHIVE_FILE=<path>
 // instead uses a local JSON file (dev). Neither set = archive off.
 // Table row: PartitionKey = venue key (machineId, else name), RowKey = YYYY-MM-DD.
+// `hours` = that night's open hours [open, close] from the venue schedule, when known.
 
 const fs = require('fs');
 
@@ -34,7 +35,7 @@ function remember(rec) {
   saved.get(rec.venueKey).set(rec.date, rec);
   sigs.set(rec.venueKey + '|' + rec.date, sigOf(rec));
 }
-const sigOf = (r) => JSON.stringify([r.venue, r.taxRate, ...FIELDS.map(f => r[f]), r.sales, r.weather]);
+const sigOf = (r) => JSON.stringify([r.venue, r.taxRate, ...FIELDS.map(f => r[f]), r.sales, r.weather, r.hours || null]);
 
 async function init() {
   try {
@@ -47,7 +48,7 @@ async function init() {
         remember({
           venueKey: e.venueKey || e.partitionKey, venue: e.venue, date: e.rowKey, taxRate: e.taxRate ?? null,
           ...Object.fromEntries(FIELDS.map(f => [f, e[f] ?? null])),
-          sales: json(e.sales), weather: json(e.weather), savedAt: e.savedAt,
+          sales: json(e.sales), weather: json(e.weather), hours: json(e.hours), savedAt: e.savedAt,
         });
       }
     } else if (FILE && fs.existsSync(FILE)) {
@@ -72,6 +73,7 @@ function write(rec) {
         ...Object.fromEntries(FIELDS.map(f => [f, rec[f] ?? null]).filter(([, x]) => x !== null)),
         ...(rec.taxRate != null ? { taxRate: rec.taxRate } : {}),
         sales: rec.sales ? JSON.stringify(rec.sales) : '', weather: rec.weather ? JSON.stringify(rec.weather) : '',
+        hours: rec.hours ? JSON.stringify(rec.hours) : '',
         savedAt: rec.savedAt,
       }, 'Replace');
     } else if (FILE) {
@@ -98,6 +100,7 @@ function saveVenue(key, v, rows, wx) {
       ...Object.fromEntries(FIELDS.map(f => [f, d[f] ?? (old ? old[f] : null)])),
       sales: d.sales || d.salesMix || (old ? old.sales : null),
       weather: (wx && wx[d.date]) || (old ? old.weather : null),
+      hours: d.hours || (old ? old.hours : null) || null,   // open hours that night ([open, close])
     };
     if (sigs.get(key + '|' + d.date) === sigOf(rec)) continue;   // unchanged
     rec.savedAt = new Date().toISOString();

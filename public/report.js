@@ -27,6 +27,7 @@ function venueNights(v) {
   return [...m.values()].filter(d => d && d.date).sort((a, b) => a.date.localeCompare(b.date)).map(d => ({
     date: d.date, event: d.event || '', orders: Number(d.orders) || 0, photos: Number(d.photos) || 0,
     net: netOf(d, v), tax: taxOf(d, v), mix: salesOf(d), live: d.date === live, wx: wxOf(v, d.date),
+    ...openHours(v, d),   // open: hours open that night; openKnown: false = assumed (insights.js)
   }));
 }
 
@@ -60,10 +61,11 @@ function fleetNights(scope) {
   for (const { v, nights } of per) {
     if (!counts(v)) continue;
     for (const d of nights) {
-      const f = dates.get(d.date) || { date: d.date, event: '', orders: 0, photos: 0, net: 0, tax: 0, mixes: [], live: false, by: [] };
+      const f = dates.get(d.date) || { date: d.date, event: '', orders: 0, photos: 0, net: 0, tax: 0, open: 0, openKnown: true, mixes: [], live: false, by: [] };
       f.orders += d.orders; f.photos += d.photos; f.net += d.net; f.tax += d.tax || 0;
+      f.open += d.open; f.openKnown = f.openKnown && d.openKnown;   // venue-hours added together
       f.mixes.push(d.mix); f.live = f.live || d.live;
-      f.by.push({ name: shortName(v), net: d.net, orders: d.orders, wx: d.wx });
+      f.by.push({ name: shortName(v), net: d.net, orders: d.orders, wx: d.wx, open: d.open });
       dates.set(d.date, f);
     }
   }
@@ -166,18 +168,19 @@ function byVenue(per, day) {
   const rows = per.map(({ v, nights }) => {
     const f = day ? nights.filter(d => d.date === day) : nights;
     const net = f.reduce((s, d) => s + d.net, 0), orders = f.reduce((s, d) => s + d.orders, 0);
-    return { v, net, orders, sold: f.filter(d => d.orders > 0).length, open: f.length, mix: mergeMix(f.map(d => d.mix)), wx: day && f[0] ? f[0].wx : null };
+    return { v, net, orders, sold: f.filter(d => d.orders > 0).length, open: f.length, hrs: f.reduce((s, d) => s + d.open, 0), mix: mergeMix(f.map(d => d.mix)), wx: day && f[0] ? f[0].wx : null };
   }).filter(r => r.open).sort((a, b) => (counts(b.v) - counts(a.v)) || b.net - a.net || byName(a.v, b.v));
   if (!rows.length) return '<p class="vr-none-txt">No venue reported this night.</p>';
   const max = Math.max(0, ...rows.filter(r => counts(r.v)).map(r => r.net));
   return `<div class="vr-table-wrap"><table class="vr-table vr-venues">
-    <thead><tr><th>Venue</th><th>Sales</th><th>Orders</th><th>Avg</th>${day ? '' : '<th>Nights sold</th>'}<th class="vr-mixh">Packages / à la carte</th><th>Upsells</th>${day ? '<th>Weather (open hours)</th>' : ''}</tr></thead>
+    <thead><tr><th>Venue</th><th>Sales</th><th>Orders</th><th>Avg</th><th title="Sales ÷ hours open">Per hour</th>${day ? '' : '<th>Nights sold</th>'}<th class="vr-mixh">Packages / à la carte</th><th>Upsells</th>${day ? '<th>Weather (open hours)</th>' : ''}</tr></thead>
     <tbody>${rows.map(r => `<tr class="${r.orders ? '' : 'vr-dim'}" data-venue="${esc(keyOf(r.v))}" tabindex="0" title="Open ${esc(r.v.venue)}'s report">
       <td><span class="vr-vname">${esc(shortName(r.v))}</span>${counts(r.v) ? '' : ' <span class="vr-excl">not in totals</span>'}
         ${counts(r.v) && max > 0 ? `<span class="vr-share"><span style="width:${Math.max(1, r.net / max * 100)}%"></span></span>` : ''}</td>
       <td class="nowrap">${r.orders ? money(r.net) : '—'}</td>
       <td>${num(r.orders)}</td>
       <td class="nowrap">${avgText(r.net, r.orders, true)}</td>
+      <td class="nowrap">${perHourText(r.net, r.hrs)}</td>
       ${day ? '' : `<td>${r.sold} of ${r.open}</td>`}
       <td><div class="vr-mixc">${mixStack(r.mix)}</div></td>
       <td>${r.mix && r.mix.upAmount ? dollars(r.mix.upAmount) : '—'}</td>${day ? `<td class="vr-wxtd">${wxCell(r.wx)}</td>` : ''}</tr>`).join('')}</tbody></table></div>`;
@@ -250,6 +253,7 @@ function renderReport() {
       ${stat('Orders', num(orders), `avg ${avgText(sales, orders)} · ${saleRate(orders, photos)} photo→sale`)}
       ${rep.day ? stat('Photos', num(photos), fleet ? plural(focus[0] ? focus[0].by.filter(x => x.orders > 0).length : 0, 'venue') + ' with sales' : esc(focus[0] && focus[0].event || ''))
         : stat('Nights with a sale', `${soldNights.length} of ${inScope.length}`, best ? `best ${esc(shortDay(best.date))} · ${dollars(best.net)}` : 'no sales yet')}
+      ${stat('Per open hour', perHourText(sales, sum('open')), perHourSub(focus))}
       ${stat('Upsells', mix ? dollars(mix.upAmount) : '—', mix ? `${plural(mix.upItems, 'item')}${mix.pkgWithExtras ? ` · ${num(mix.pkgWithExtras)} pkg orders added extras` : ''}` : 'not reported')}
     </div>
 
