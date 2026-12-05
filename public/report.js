@@ -257,7 +257,7 @@ function renderReport() {
       ${stat('Upsells', mix ? dollars(mix.upAmount) : '—', mix ? `${plural(mix.upItems, 'item')}${mix.pkgWithExtras ? ` · ${num(mix.pkgWithExtras)} pkg orders added extras` : ''}` : 'not reported')}
     </div>
 
-    ${!fleet && rep.day && focus[0] ? `<div class="vr-daywx${focus[0].wx && focus[0].wx.rough ? ' vr-rough' : ''}">${focus[0].wx ? `<b>Weather</b> ${esc(wxLine(focus[0].wx, true))}${focus[0].wx.rough ? ' · <b>rough night</b>' : ''}` : `<b>Weather</b> ${weatherNote(v)}`}</div>` : ''}
+    ${!fleet && rep.day && focus[0] ? `<div class="vr-daywx${focus[0].wx && focus[0].wx.rough ? ' vr-rough' : ''}">${focus[0].wx ? `<b>Weather</b> ${esc(wxLine(focus[0].wx, true))}${focus[0].wx.rough ? ' · <b>rough night</b>' + roughNightNote(inScope, rep.day) : ''}` : `<b>Weather</b> ${weatherNote(v)}`}</div>` : ''}
 
     ${fleet ? `<section class="vr-sec">
       <h3>By venue <span class="vr-sub">${esc(period)} · tap a venue for its report</span></h3>
@@ -265,6 +265,7 @@ function renderReport() {
     </section>` : ''}
 
     ${rep.day ? '' : recordsSection(all, fleet ? fleetNights('all').per : null)}
+    ${rep.day ? '' : weatherSection(inScope, per, scopeName)}
 
     <section class="vr-sec">
       <h3>Sale nights <span class="vr-sub">${esc(scopeName)}${fleet ? ' · whole fleet' : ''}</span></h3>

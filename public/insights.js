@@ -125,3 +125,64 @@ function recordsSection(nights, per) {
   </section>`;
 }
 
+// ── What rough weather costs ──
+// Each rough night (rain, snow, storms, freezing, strong wind during open hours,
+// or heavy rain earlier: weather.js) is set against that venue's FINE nights on the
+// same night of the week (else all its fine nights), so a rainy Tuesday isn't
+// measured against Saturdays. Cost = what those fine nights averaged − what the
+// rough night sold, added up. The live night is left out (not over yet), and so are
+// nights without weather. Needs 2+ fine nights to compare with.
+const avgNet = (l) => l.reduce((s, d) => s + d.net, 0) / l.length;
+const wdOf = (d) => dateObj(d.date).getDay();
+function rainCost(nights) {
+  const done = nights.filter(d => !d.live && d.wx);
+  const fine = done.filter(d => !d.wx.rough), rough = done.filter(d => d.wx.rough);
+  if (fine.length < 2 || !rough.length) return { fine: fine.length, rough: rough.length, cost: null, rows: [] };
+  const rows = rough.map(d => {
+    const same = fine.filter(f => wdOf(f) === wdOf(d));
+    const usual = same.length ? avgNet(same) : avgNet(fine);
+    return { d, usual, same: same.length, lost: usual - d.net };
+  });
+  return { fine: fine.length, rough: rough.length, fineAvg: avgNet(fine), roughAvg: avgNet(rough), cost: rows.reduce((s, r) => s + r.lost, 0), rows };
+}
+const signed = (n) => (n < 0 ? '+' : '−') + dollars(Math.abs(Math.round(n)));   // lost money shows as −$
+function costLine(c) {
+  if (c.cost == null) return c.rough ? `${plural(c.rough, 'rough night')}, but not enough fine nights to compare with yet` : 'No rough-weather nights';
+  return c.cost >= 0 ? `about <b>${dollars(Math.round(c.cost))}</b> in sales lost over ${plural(c.rough, 'rough night')} (${dollars(Math.round(c.cost / c.rough))} a night)`
+    : `no loss: ${plural(c.rough, 'rough night')} sold ${dollars(Math.round(-c.cost))} more than usual`;
+}
+function weatherSection(nights, per, scopeName) {
+  if (per) {
+    const rows = per.filter(x => counts(x.v)).map(x => ({ v: x.v, c: rainCost(x.nights) })).filter(x => x.c.rough || x.c.fine);
+    if (!rows.length) return '';
+    const total = rows.reduce((s, x) => s + (x.c.cost || 0), 0), nRough = rows.reduce((s, x) => s + (x.c.cost != null ? x.c.rough : 0), 0);
+    return `<section class="vr-sec">
+      <h3>What rough weather costs <span class="vr-sub">${esc(scopeName)} · each rough night vs that venue's fine nights on the same weekday</span></h3>
+      <p class="vr-cost">${nRough ? costLine({ cost: total, rough: nRough }) : 'Not enough nights with weather yet'} across the fleet</p>
+      <div class="vr-table-wrap"><table class="vr-table vr-venues"><thead><tr><th>Venue</th><th>Rough nights</th><th>Fine avg</th><th>Rough avg</th><th>Cost</th></tr></thead><tbody>
+      ${rows.sort((a, b) => (b.c.cost ?? -1e9) - (a.c.cost ?? -1e9)).map(({ v, c }) => `<tr data-venue="${esc(keyOf(v))}" tabindex="0" title="Open ${esc(v.venue)}'s report">
+        <td>${esc(shortName(v))}</td><td>${c.rough} of ${c.rough + c.fine}</td>
+        <td class="nowrap">${c.fineAvg != null ? dollars(Math.round(c.fineAvg)) : '—'}</td><td class="nowrap">${c.roughAvg != null ? dollars(Math.round(c.roughAvg)) : '—'}</td>
+        <td class="nowrap">${c.cost != null ? `<span class="${c.cost > 0 ? 'vr-lost' : 'vr-gain'}">${signed(c.cost)}</span>` : '<span class="muted">—</span>'}</td></tr>`).join('')}
+      </tbody></table></div>
+    </section>`;
+  }
+  const c = rainCost(nights);
+  if (!c.rough && !c.fine) return '';
+  return `<section class="vr-sec">
+    <h3>What rough weather costs <span class="vr-sub">${esc(scopeName)} · each rough night vs this venue's fine nights on the same weekday</span></h3>
+    <p class="vr-cost">${costLine(c)}${c.fineAvg != null ? ` · fine nights avg ${dollars(Math.round(c.fineAvg))}, rough nights ${dollars(Math.round(c.roughAvg))}` : ''}</p>
+    ${c.rows.length ? `<div class="vr-table-wrap"><table class="vr-table"><thead><tr><th>Night</th><th>Weather (open hours)</th><th>Sales</th><th>Usual</th><th>Difference</th></tr></thead><tbody>
+      ${c.rows.sort((a, b) => b.lost - a.lost).map(r => `<tr data-day="${r.d.date}" tabindex="0"><td class="nowrap">${esc(dayName(r.d.date))}</td><td class="vr-wxtd">${wxCell(r.d.wx)}</td>
+        <td class="nowrap">${r.d.orders ? money(r.d.net) : '—'}</td>
+        <td class="nowrap" title="${r.same ? `Average of ${plural(r.same, 'fine ' + dateObj(r.d.date).toLocaleDateString(undefined, { weekday: 'long' }))}` : 'No fine night on this weekday yet: average of all fine nights'}">${dollars(Math.round(r.usual))}${r.same ? '' : '*'}</td>
+        <td class="nowrap"><span class="${r.lost > 0 ? 'vr-lost' : 'vr-gain'}">${signed(r.lost)}</span></td></tr>`).join('')}
+    </tbody></table></div>` : ''}
+  </section>`;
+}
+// One rough night picked in a venue report: how it did against a usual fine night like it.
+function roughNightNote(nights, day) {
+  const c = rainCost(nights);
+  const r = c.rows.find(x => x.d.date === day);
+  return r ? ` · ${signed(r.lost)} vs a usual fine ${dateObj(day).toLocaleDateString(undefined, { weekday: 'long' })} (${dollars(Math.round(r.usual))})` : '';
+}
