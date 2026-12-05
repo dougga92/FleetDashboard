@@ -210,4 +210,4 @@ function venueHours(v, now = Date.now()) {
 }
 const isOpen = (v, now) => venueHours(v, now).open;
 
-module.exports = { check, status, sendText, inWindow, venueHours, isOpen, activeFor, enabled, cfg };
+module.exports = { check, status, sendText, inWindow, venueHours, isOpen, activeFor, enabled, cfg, localParts };

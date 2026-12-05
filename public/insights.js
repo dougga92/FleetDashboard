@@ -186,3 +186,83 @@ function roughNightNote(nights, day) {
   const r = c.rows.find(x => x.d.date === day);
   return r ? ` · ${signed(r.lost)} vs a usual fine ${dateObj(day).toLocaleDateString(undefined, { weekday: 'long' })} (${dollars(Math.round(r.usual))})` : '';
 }
+
+// ── Busiest hours ──
+// When in the night sales happen. The server works out the hour of each sale from
+// the heartbeats (saleHours.js; GET /api/hours, collected since that update) and
+// keeps it for good. Report: a weekday × hour heatmap of orders for the period
+// shown (tap a night: that night hour by hour). Money is shown before tax.
+const HOURS_MS = 60000;
+let saleHoursData = null;   // { venues: [{ venue, keys, hours: [{ date, hour, orders, revenue }] }], status }
+function loadSaleHours() {
+  fetch('/api/hours', { headers: { Accept: 'application/json' } })
+    .then(r => r.ok ? r.json() : null)
+    .then(j => { if (j) { saleHoursData = j; if (!RP.hidden) renderReport(); } })
+    .catch(() => {});
+}
+loadSaleHours();
+setInterval(loadSaleHours, HOURS_MS);
+
+const nameKey = (s) => String(s || '').trim().toLowerCase();
+function hoursOfVenue(v) {
+  if (!saleHoursData) return [];
+  const g = saleHoursData.venues.filter(x => x.keys.includes(keyOf(v)) || nameKey(x.venue) === nameKey(v.venue));
+  const rate = Number(v.taxRate);
+  const net = (r) => (v.taxRate != null && Number.isFinite(rate) && rate >= 0 ? r / (1 + rate / 100) : r);
+  return g.flatMap(x => x.hours).map(h => ({ ...h, net: net(Number(h.revenue) || 0) }));
+}
+const hourName = (h) => `${hr12(h).replace(/am|pm/, '')}–${hr12((h + 1) % 24 || 24)}`;   // "8–9pm"
+const WD_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const WD_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+// venues: the venues in the report; dates: the nights in scope; day: one picked night.
+function busiestSection(venues, dates, day) {
+  const st = saleHoursData && saleHoursData.status;
+  const rows = venues.flatMap(hoursOfVenue).filter(h => dates.has(h.date) && (!day || h.date === day));
+  const head = `<h3>Busiest hours <span class="vr-sub">${day ? esc(dayName(day)) + ' hour by hour' : 'orders by night of the week and hour'}${st && st.since ? ' · sale times recorded since ' + esc(shortDay(st.since)) : ''}</span></h3>`;
+  if (!rows.length) {
+    return `<section class="vr-sec">${head}<p class="vr-none-txt">${!saleHoursData ? 'Loading…' : st && st.since ? 'No sale times recorded for ' + (day ? 'this night.' : 'these nights yet.') : 'Collecting: the board records the hour of every sale from now on. Check back after a few nights.'}</p></section>`;
+  }
+  const total = rows.reduce((s, h) => s + h.orders, 0);
+  const hrs = rows.map(h => h.hour);
+  const lo = Math.min(...hrs), hi = Math.max(...hrs);
+  const cols = []; for (let h = lo; h <= hi; h++) cols.push(h);
+
+  if (day) {   // one night: a bar per hour
+    const by = new Map(cols.map(h => [h, { orders: 0, net: 0 }]));
+    for (const r of rows) { const b = by.get(r.hour); b.orders += r.orders; b.net += r.net; }
+    const max = Math.max(...[...by.values()].map(b => b.orders));
+    return `<section class="vr-sec">${head}<div class="vr-wd vr-hbars" style="grid-template-columns:repeat(${cols.length},minmax(0,1fr))">${cols.map(h => {
+      const b = by.get(h);
+      return `<div class="vr-wdc" tabindex="0" data-tip="${esc(`<b>${hourName(h)}</b><br>${plural(b.orders, 'order')} · ${money(b.net)}${total ? ` · ${Math.round(b.orders / total * 100)}% of the night` : ''}`)}"><span class="vr-wdv">${b.orders || '—'}</span><span class="vr-wdt"><span class="vr-wdb" style="height:${max && b.orders ? Math.max(4, b.orders / max * 100) : 0}%"></span></span><span class="vr-wdn">${hr12(h)}</span></div>`;
+    }).join('')}</div></section>`;
+  }
+
+  // Weekday × hour grid. Nights per weekday = nights with a recorded sale.
+  const cell = new Map(), wdNights = Array.from({ length: 7 }, () => new Set()), wdOrders = Array(7).fill(0), hourOrders = new Map();
+  for (const r of rows) {
+    const wd = dateObj(r.date).getDay(), k = wd + '|' + r.hour;
+    const c = cell.get(k) || { orders: 0, net: 0 };
+    c.orders += r.orders; c.net += r.net; cell.set(k, c);
+    wdNights[wd].add(r.date); wdOrders[wd] += r.orders;
+    hourOrders.set(r.hour, (hourOrders.get(r.hour) || 0) + r.orders);
+  }
+  const max = Math.max(...[...cell.values()].map(c => c.orders));
+  const level = (n) => (n <= 0 ? 0 : Math.max(1, Math.ceil(n / max * 4)));
+  const [bk, bc] = [...cell].sort((a, b) => b[1].orders - a[1].orders)[0];
+  const [bwd, bh] = bk.split('|').map(Number);
+  const [topHour, topHourN] = [...hourOrders].sort((a, b) => b[1] - a[1])[0];
+  const order = [1, 2, 3, 4, 5, 6, 0].filter(wd => wdNights[wd].size);
+  return `<section class="vr-sec">${head}
+    <p class="vr-cost">Busiest: <b>${WD_LONG[bwd]} ${hourName(bh)}</b> (${Math.round(bc.orders / total * 100)}% of all orders) · best hour of any night: <b>${hourName(topHour)}</b>, ${Math.round(topHourN / total * 100)}% of orders</p>
+    <div class="vr-hm" style="grid-template-columns:2.6em repeat(${cols.length},minmax(0,1fr))">
+      <span></span>${cols.map(h => `<span class="vr-hmh">${hr12(h)}</span>`).join('')}
+      ${order.map(wd => `<span class="vr-hmd">${WD_SHORT[wd]}</span>${cols.map(h => {
+        const c = cell.get(wd + '|' + h) || { orders: 0, net: 0 }, n = wdNights[wd].size;
+        const tip = `<b>${WD_SHORT[wd]} ${hourName(h)}</b><br>${plural(c.orders, 'order')} · ${money(c.net)}${wdOrders[wd] ? ` · ${Math.round(c.orders / wdOrders[wd] * 100)}% of ${WD_LONG[wd]} orders` : ''}<br>avg ${(c.orders / n).toFixed(1)} a night (${plural(n, WD_LONG[wd])})`;
+        return `<span class="vr-hmc vr-l${level(c.orders)}" tabindex="0" data-tip="${esc(tip)}">${c.orders || ''}</span>`;
+      }).join('')}`).join('')}
+    </div>
+    <div class="vr-key"><span>Fewer orders</span><i class="vr-c vr-l1"></i><i class="vr-c vr-l2"></i><i class="vr-c vr-l3"></i><i class="vr-c vr-l4"></i><span>More</span></div>
+  </section>`;
+}

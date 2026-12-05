@@ -18,6 +18,7 @@ const weather = require('./weather');           // weather for each reported nig
 const changelog = require('./changelog');       // product changelog.json from blob storage (cached)
 const archive = require('./archive');           // every night saved for good (Azure Table Storage)
 const watch = require('./watch');               // missing (stolen/lost) venue laptops: sightings + IPs
+const saleHours = require('./saleHours');       // which hour of the night each sale happened (busiest hours)
 
 const app = express();
 app.set('trust proxy', true);
@@ -85,6 +86,7 @@ app.post('/api/heartbeat', (req, res) => {
   const update = updater.onHeartbeat(venueKey(p), p);   // only while an update is pending for this venue
   res.json(update ? { ok: true, update } : { ok: true });
   saveNights(p);
+  saleHours.onHeartbeat(venueKey(p), p);
   const found = watch.onHeartbeat(p, watch.clientIp(req));   // a laptop marked missing just checked in
   if (found.length) notifier.sendText(found).catch(e => console.error('[watch] text failed:', e.message));
   notifier.check(fleet).catch(e => console.error('[alerts]', e));   // new critical alerts text right away
@@ -261,6 +263,9 @@ function savedNights(keys) {
   for (const k of keys) for (const r of archive.nightsOf(k)) if (!m.has(r.date)) m.set(r.date, r);
   return [...m.values()].sort((a, b) => b.date.localeCompare(a.date));
 }
+
+// Busiest hours: every venue's sales by hour of the night (see saleHours.js).
+app.get('/api/hours', dashAuth, (_req, res) => res.json({ venues: saleHours.snapshot(), status: saleHours.status() }));
 
 app.get('/api/history', dashAuth, (_req, res) => {
   const { byName, liveNames } = savedGroups();

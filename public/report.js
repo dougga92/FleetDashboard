@@ -267,6 +267,8 @@ function renderReport() {
     ${rep.day ? '' : recordsSection(all, fleet ? fleetNights('all').per : null)}
     ${rep.day ? '' : weatherSection(inScope, per, scopeName)}
 
+    ${busiestSection(fleet ? per.filter(x => counts(x.v)).map(x => x.v) : [v], new Set(inScope.map(d => d.date)), rep.day)}
+
     <section class="vr-sec">
       <h3>Sale nights <span class="vr-sub">${esc(scopeName)}${fleet ? ' · whole fleet' : ''}</span></h3>
       ${inScope.length ? calendar(inScope, maxNight) + `<h4>By night of the week</h4>${weekdays(inScope)}` : '<p class="vr-none-txt">No nights reported yet. Past nights appear once venues send their daily history.</p>'}
