@@ -8,8 +8,10 @@
 // and comes back with several sales has them all land in the hour of its latest sale.
 //
 // Rules: a new venue date starts from 0 (everything so far tonight counts); a drop
-// in orders (a voided test order) just resets the baseline; the first heartbeat
-// ever from a venue only sets the baseline (earlier sales tonight are not known by hour).
+// in orders (an order voided by hand) is taken back out of tonight's latest hours;
+// the first heartbeat ever from a venue only sets the baseline (earlier sales tonight
+// are not known by hour). Venue counts never include voided orders, and "Test Test"
+// orders are voided the instant they're placed, so tests never land here.
 //
 // Storage: Azure Table (same account + managed identity as the night archive:
 // ARCHIVE_TABLE_URL) in table HOURS_TABLE (default "salehours"), so collecting
@@ -68,7 +70,10 @@ const rows = () => [...last].map(([k, l]) => ({ venueKey: String(k), rowKey: 'la
   .concat([...buckets].flatMap(([k, m]) => [...m].map(([rk, b]) => ({ venueKey: String(k), rowKey: rk, venue: names.get(k) || '', ...b }))));
 function save(entities) {
   chain = chain.then(async () => {
-    if (client) for (const e of entities) await client.upsertEntity({ partitionKey: pk(e.venueKey), ...e }, 'Replace');
+    if (client) for (const { deleted, ...e } of entities) {
+      if (deleted) await client.deleteEntity(pk(e.venueKey), e.rowKey).catch(x => { if (x.statusCode !== 404) throw x; });
+      else await client.upsertEntity({ partitionKey: pk(e.venueKey), ...e }, 'Replace');
+    }
     else if (FILE) fs.writeFileSync(FILE, JSON.stringify(rows(), null, 1));
     lastError = null;
   }).catch(e => { lastError = e.message; console.error('[hours] save failed:', e.message); });
@@ -102,8 +107,20 @@ function onHeartbeat(key, p, now = Date.now()) {
     const newDay = old.date !== cur.date && cur.date > old.date;
     const dOrders = newDay ? cur.orders : cur.orders - old.orders;
     const dRev = newDay ? cur.revenue : r2(cur.revenue - old.revenue);
-    if (old.date === cur.date && dOrders < 0) { /* voided order: baseline only */ }
-    else if (old.date === cur.date || newDay) {
+    if (old.date === cur.date && dOrders < 0) {
+      // An order voided after it was placed (by hand: "Test Test" orders are voided
+      // the instant they're placed and never show up). Take it back out of tonight's
+      // latest hours, so it doesn't count as a sale or move the open/close times.
+      let o = -dOrders, r = Math.max(0, -dRev);
+      const m = buckets.get(key) || new Map();
+      for (const rk of [...m.keys()].filter(k => k.startsWith(cur.date)).sort().reverse()) {
+        if (o <= 0 && r <= 0) break;
+        const b = m.get(rk), takeO = Math.min(o, b.orders), takeR = Math.min(r, b.revenue);
+        b.orders -= takeO; b.revenue = r2(b.revenue - takeR); o -= takeO; r = r2(r - takeR);
+        if (b.orders <= 0 && b.revenue <= 0) m.delete(rk);
+        out.push(b.orders <= 0 && b.revenue <= 0 ? { venueKey: String(key), rowKey: rk, venue: names.get(key) || '', orders: 0, revenue: 0, deleted: true } : { venueKey: String(key), rowKey: rk, venue: names.get(key) || '', ...b });
+      }
+    } else if (old.date === cur.date || newDay) {
       if (dOrders > 0 || dRev > 0) {
         const rk = `${cur.date}T${String(saleHour(p, cur.date, now)).padStart(2, '0')}`;
         if (!buckets.has(key)) buckets.set(key, new Map());

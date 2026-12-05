@@ -428,18 +428,21 @@ PC stays silent.
 
 ## Sales insights (sales reports)
 Worked out in the browser (`public/insights.js`) from the nights the board already has:
-- **Sales per open hour**: sales ÷ hours open. Each night's hours come from the venue
-  schedule (heartbeat `operating.today`), saved in the night archive as `hours`; nights
-  without saved hours use the hours their weather was summarised over, else the venue's
-  current schedule, else 5–10 pm, and the report says "assumed". Tonight counts hours so far.
-- **Records**: best night / most orders / best per open hour / longest run of sales /
-  best weekday, over every saved night. "🏆 Best night ever" on a card (and fleet record
+- **Sales per open hour**: sales ÷ hours open. Venues have no reliable open/close times,
+  so hours are INFERRED from sales: open = first sale; close = 9 pm if the last sale was
+  at or before 9:00, else 10 pm (later sales round up to the next hour); no sales =
+  closed (left out). Sale times: venue `days[]`/`today` `firstSale`/`lastSale`
+  (venue-local "HH:MM", saved in the archive) when sent, else the hours `saleHours.js`
+  recorded, else assumed 6–9 pm (flagged). Tonight counts up to now. Min ½ h a night.
+- **Records**: best night / most orders / best per open hour / most nights in a row
+  (back-to-back days with a sale) / best weekday, over every saved night. "🏆 Best night ever" on a card (and fleet record
   on the Today's sales tile) once tonight beats the best of 3+ earlier sale nights.
 - **What rough weather costs**: each rough night (weather.js) vs that venue's fine nights
-  on the same weekday (else all fine nights); live night left out; needs 2+ fine nights.
+  on the same weekday (else all fine nights); live night and no-sale (closed) nights left out; needs 2+ fine nights.
 - **Busiest hours**: `saleHours.js` adds each heartbeat's rise in `today.orders`/`revenue`
   to the venue-local hour of the venue's `lastSaleAt` (else the heartbeat's hour), in
   Azure Table `HOURS_TABLE` (default `salehours`, archive storage account, same managed
   identity; created on first start); local dev: `HOURS_FILE=./hours.json`. A drop in
-  orders (voided test) only resets the baseline; the first heartbeat from a venue only
+  orders (an order voided by hand) is taken back out of tonight's latest hours; "Test Test"
+  orders never appear (voided at the venue the instant they're placed); the first heartbeat from a venue only
   sets it. `GET /api/hours` (auth). Collects from the day it's deployed (no backfill).

@@ -3,15 +3,25 @@
 // the board already has (/api/history).
 //
 // ── Sales per open hour ──
-// Sales ÷ hours the venue was open, so a venue open 4–11 pm doesn't look better
-// than one open 5–9 just for staying open longer. A night's hours come from:
-//   1. the venue schedule saved with that night (heartbeat `operating`, archived);
-//   2. the hours its weather was summarised over (also from the schedule, at the time);
-//   3. the venue's schedule today (the server's venueHours), else 5–10 pm.
-// 2 and 3 are "assumed": the report says so.
-const DEFAULT_OPEN = [17, 22];
-const validOpen = (h) => Array.isArray(h) && h.length === 2 && Number.isFinite(Number(h[0])) && Number.isFinite(Number(h[1])) && Number(h[1]) > Number(h[0]);
-// The live night counts only the hours gone by so far (venue-local clock).
+// Sales ÷ hours the venue was open, so a venue open longer doesn't look better
+// just for staying open. Venues have no reliable open/close times, so each night's
+// hours are INFERRED from its sales (Doug's rule):
+//   • open  = the first sale of the night;
+//   • close = 9:00 pm if the last sale was at or before 9:00, else 10:00 pm
+//             (a sale after 10 rounds up to the next hour);
+//   • no sales = closed: no hours, left out of the per-hour figures.
+// The sale times come from (best first):
+//   1. the venue's first/last sale times for the night (days[] firstSale/lastSale,
+//      venue-local "HH:MM", once venues send them; saved in the archive);
+//   2. the hours the board recorded each sale in (saleHours.js, since v1.26.0):
+//      open on the hour of the first sale, close by the hour of the last;
+//   3. neither: assumed 6–9 pm (most venues open at 6), flagged "assumed".
+// Tonight counts up to now, or to the inferred close once that has passed.
+// At least half an hour per night, so one late sale can't read as $1,000s an hour.
+// "Test Test" orders never count: the venue voids them the instant they're placed.
+const ASSUMED_OPEN = [18, 21];
+const MIN_OPEN_H = 0.5;
+// The live night counts only the time gone by so far (venue-local clock).
 function venueHourNow(v) {
   try {
     const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: (v.hours && v.hours.tz) || undefined, hour: 'numeric', minute: 'numeric', hourCycle: 'h23' })
@@ -19,28 +29,39 @@ function venueHourNow(v) {
     return (Number(p.hour) % 24) + Number(p.minute) / 60;
   } catch { const d = new Date(); return d.getHours() + d.getMinutes() / 60; }
 }
+const clockH = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(String(t || '')); return m ? Number(m[1]) + Number(m[2]) / 60 : null; };   // "18:42" → 18.7
+const closeFor = (last) => (last <= 21 ? 21 : last <= 22 ? 22 : Math.ceil(last));
+// First/last sale of a night as hours (18.5 = 6:30 pm), and how they're known.
+function saleSpan(v, d) {
+  const f = clockH(d.firstSale), l = clockH(d.lastSale);
+  if (f != null && l != null && l >= f) return { first: f, last: l, how: 'times' };
+  const hrs = hoursOfVenue(v).filter(h => h.date === d.date && h.orders > 0).map(h => h.hour);
+  if (hrs.length) return { first: Math.min(...hrs), last: Math.max(...hrs), how: 'hours' };   // last = the hour the last sale fell in
+  return null;
+}
 function openHours(v, d) {
-  let h, known = false;
-  const w = wxOf(v, d.date);
+  if (!(d.orders > 0)) return { open: 0, openKnown: true, closed: true };
   const live = !v.saved && d.date === liveDate(v);
-  if (validOpen(d.hours)) { h = d.hours; known = true; }
-  else if (live && v.hours && v.hours.source === 'venue' && validOpen(v.hours.today)) { h = v.hours.today; known = true; }
-  else if (w && validOpen(w.hours)) h = w.hours;
-  else h = v.hours && validOpen(v.hours.today) ? v.hours.today : DEFAULT_OPEN;
-  h = h.map(Number);
-  const full = h[1] - h[0];
-  return { open: live ? Math.max(0, Math.min(full, venueHourNow(v) - h[0])) : full, openKnown: known, openFull: full };
+  const sp = saleSpan(v, d);
+  const start = sp ? sp.first : ASSUMED_OPEN[0];
+  // By hour only: a sale in the 8 pm hour closes at 9, one in the 9 pm hour at 10.
+  let end = !sp ? ASSUMED_OPEN[1] : sp.how === 'times' ? closeFor(sp.last) : sp.last < 21 ? 21 : sp.last < 22 ? 22 : sp.last + 1;
+  if (live) end = Math.min(end, Math.max(venueHourNow(v), sp ? sp.last : start));
+  return { open: Math.max(MIN_OPEN_H, end - start), openKnown: !!sp, closed: false, openFrom: start, openTo: end };
 }
 const perHour = (net, hrs) => (hrs > 0 ? net / hrs : null);
 const perHourText = (net, hrs) => { const x = perHour(net, hrs); return x == null ? '—' : '$' + Math.round(x).toLocaleString() + '/h'; };
 const hrsText = (h) => (Math.round(h * 10) / 10).toLocaleString() + ' h';
-function perHourSub(nights) {
+function perHourSub(all) {
+  const nights = all.filter(d => d.orders > 0);   // no sales = closed
+  if (!nights.length) return 'closed (no sales)';
   const hrs = nights.reduce((s, d) => s + d.open, 0);
-  if (!nights.length) return 'no nights';
   const guessed = nights.filter(d => !d.openKnown).length;
-  return `${hrsText(hrs)} open${nights.length > 1 ? ` · ${plural(nights.length, 'night')}` : ''}` +
-    (guessed ? ` · <span title="No schedule saved for ${guessed === nights.length ? 'these nights' : guessed + ' of these nights'}: hours taken from the venue's current schedule (or 5–10 pm)">${guessed === nights.length ? 'hours assumed' : guessed + ' assumed'}</span>` : '');
+  const one = nights.length === 1 && nights[0].openFrom != null ? ` · ${clockText(nights[0].openFrom)}–${clockText(nights[0].openTo)}` : '';
+  return `${hrsText(hrs)} open${nights.length > 1 ? ` · ${plural(nights.length, 'night')}` : one}` +
+    (guessed ? ` · <span title="No sale times for ${guessed === nights.length ? 'these nights' : guessed + ' of these nights'} yet: assumed 6–9 pm. Hours are first sale → 9 pm (10 pm if any sale after 9)">${guessed === nights.length ? '6–9 pm assumed' : guessed + ' assumed 6–9 pm'}</span>` : '');
 }
+const clockText = (h) => { const H = Math.floor(h) % 24, M = Math.round((h % 1) * 60); return `${((H + 11) % 12) + 1}${M ? ':' + String(M).padStart(2, '0') : ''}${H < 12 ? 'am' : 'pm'}`; };
 
 // Compare venues: sales per open hour for the night shown (tonight: hours so far)
 // or, live, for each venue's current event.
@@ -56,7 +77,7 @@ CHARTS.splice(3, 0, {
 });
 
 // ── Records ──
-// Best nights ever (every saved night, every season), longest run of nights with a
+// Best nights ever (every saved night, every season), most nights in a row with a
 // sale, best night of the week. A venue whose live night has passed its best shows
 // "🏆 Best night ever" on its card; the fleet's on the Today's sales tile. A record
 // needs at least MIN_RECORD_NIGHTS earlier nights with a sale, so a new venue's
@@ -66,9 +87,12 @@ const sold = (nights) => nights.filter(d => d.orders > 0);
 const bestBy = (list, f) => list.reduce((b, d) => (f(d) != null && (!b || f(d) > f(b)) ? d : b), null);
 function recordsOf(nights) {
   const s = sold(nights);
-  let run = 0, best = 0, end = null;
-  for (const d of nights) {   // oldest first; a night open with no sale ends the run
-    run = d.orders > 0 ? run + 1 : 0;
+  // Most nights in a row with a sale: back-to-back calendar days (a night with no
+  // sales counts as closed, so a missing day ends the run).
+  let run = 0, best = 0, end = null, prev = null;
+  for (const d of s) {   // oldest first
+    run = prev && (dateObj(d.date) - dateObj(prev)) / 864e5 === 1 ? run + 1 : 1;
+    prev = d.date;
     if (run > best) { best = run; end = d.date; }
   }
   const wd = Array.from({ length: 7 }, () => ({ net: 0, n: 0 }));
@@ -116,7 +140,7 @@ function recordsSection(nights, per) {
       ${night(r.sales, dollars(r.sales.net), 'Best night')}
       ${night(r.orders, plural(r.orders.orders, 'order'), 'Most orders')}
       ${r.hour ? night(r.hour, perHourText(r.hour.net, r.hour.open), 'Best per open hour') : ''}
-      ${cell(plural(r.streak, 'night'), 'Longest run of sales', r.streakEnd ? 'ended ' + shortDay(r.streakEnd) : '')}
+      ${cell(plural(r.streak, 'night'), 'Most nights in a row', r.streakEnd ? 'ended ' + shortDay(r.streakEnd) : '')}
       ${r.weekday ? cell(r.weekday.name, 'Best night of the week', `avg ${dollars(Math.round(r.weekday.avg))} · ${r.weekday.n} nights`) : ''}
     </div>
     ${venues.length ? `<h4>Each venue's best night</h4><div class="vr-table-wrap"><table class="vr-table vr-venues"><thead><tr><th>Venue</th><th>Night</th><th>Sales</th><th>Orders</th></tr></thead><tbody>
@@ -131,11 +155,12 @@ function recordsSection(nights, per) {
 // same night of the week (else all its fine nights), so a rainy Tuesday isn't
 // measured against Saturdays. Cost = what those fine nights averaged − what the
 // rough night sold, added up. The live night is left out (not over yet), and so are
-// nights without weather. Needs 2+ fine nights to compare with.
+// nights without weather and nights with no sales (closed, Doug's rule).
+// Needs 2+ fine nights to compare with.
 const avgNet = (l) => l.reduce((s, d) => s + d.net, 0) / l.length;
 const wdOf = (d) => dateObj(d.date).getDay();
 function rainCost(nights) {
-  const done = nights.filter(d => !d.live && d.wx);
+  const done = nights.filter(d => !d.live && d.wx && d.orders > 0);   // no sales = closed
   const fine = done.filter(d => !d.wx.rough), rough = done.filter(d => d.wx.rough);
   if (fine.length < 2 || !rough.length) return { fine: fine.length, rough: rough.length, cost: null, rows: [] };
   const rows = rough.map(d => {

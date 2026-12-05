@@ -223,18 +223,9 @@ function sentNights(v) {
   const rows = todayDate ? [{ ...(days.find(d => d.date === todayDate) || {}), ...v.today, date: todayDate }].concat(days.filter(d => d.date !== todayDate)) : days;
   return { todayDate, days, rows };
 }
-// Tonight's open hours ([open, close], venue-local, e.g. [17, 22]) from the venue's
-// schedule (heartbeat `operating`), saved with the night so "sales per open hour"
-// uses the hours that night really had. null = not known.
-function nightHours(p, date) {
-  const op = p && p.operating;
-  const h = op && op.date === date && Array.isArray(op.today) && op.today.length === 2 ? op.today.map(Number) : null;
-  return h && h.every(Number.isFinite) && h[1] > h[0] ? h : null;
-}
-// Every heartbeat: save new/changed nights (with their weather + hours) to the archive.
+// Every heartbeat: save new/changed nights (with their weather) to the archive.
 function saveNights(p) {
-  const { rows: sent } = sentNights(p);
-  const rows = sent.map(d => { const h = nightHours(p, d.date); return h ? { ...d, hours: h } : d; });
+  const { rows } = sentNights(p);
   const wx = weather.nightsFor(p, rows.map(d => d.date));   // also keeps the weather fetched while nobody watches
   archive.saveVenue(venueKey(p), p, rows, wx || {});
 }
@@ -275,9 +266,7 @@ app.get('/api/history', dashAuth, (_req, res) => {
     const saved = savedNights([venueKey(v), ...(byName.get(nameOf(v.venue)) || []).map(x => x.key)]);
     // Add saved nights the venue no longer sends (older than its ~120-day window, or a replaced PC).
     const have = new Set(sent.map(d => d.date).concat(todayDate ? [todayDate] : []));
-    const savedBy = new Map(saved.map(r => [r.date, r]));
-    const withHours = (d) => { const h = nightHours(v, d.date) || (savedBy.get(d.date) || {}).hours; return h ? { ...d, hours: h } : d; };
-    const days = sent.map(withHours).concat(saved.filter(r => !have.has(r.date)).map(stripRec))
+    const days = sent.concat(saved.filter(r => !have.has(r.date)).map(stripRec))
       .sort((a, b) => b.date.localeCompare(a.date));
     const dates = [...have];
     // weather: date -> open-hours summary (null = venue sends no weather place; {} = still loading);
