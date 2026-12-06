@@ -75,6 +75,8 @@ function renderTiles(tiles) {
 
 const counts = (v) => v.inTotals !== false;     // false = left out of fleet money totals (AJ's Waltz Photo)
 const notTodayNote = (names) => names && names.length ? ' · ' + names.map(n => String(n).split(' - ')[0]).join(', ') + ' not in yet' : '';
+// Venues that stopped reporting but still count in "All events to date" (saved nights).
+const goneNote = (names) => names && names.length ? ' · incl. ' + names.map(n => String(n).split(' - ')[0]).join(', ') + ' (not reporting)' : '';
 const exclNote = (names) => names && names.length ? ' · excl. ' + names.map(n => String(n).split(' - ')[0]).join(', ') : '';
 function renderSummary(s) {
   if (viewDate) return renderDaySummary(shownVenues());
@@ -83,7 +85,7 @@ function renderSummary(s) {
       sub: s.offline ? `${s.offline} offline` : 'all reporting' },
     alertsTile(),
     { label: 'All events to date', value: money(s.eventNet ?? s.eventRevenue), cls: '',
-      sub: `sales, no tax · ${s.eventOrders} order${s.eventOrders === 1 ? '' : 's'} · ${s.eventVenues} venue${s.eventVenues === 1 ? '' : 's'}${exclNote(s.excluded)}${taxMissNote(s.taxMissing)}` },
+      sub: `sales, no tax · ${s.eventOrders} order${s.eventOrders === 1 ? '' : 's'} · ${s.eventVenues} venue${s.eventVenues === 1 ? '' : 's'}${exclNote(s.excluded)}${goneNote(s.notReporting)}${taxMissNote(s.taxMissing)}` },
     { label: 'Avg per order', value: avgText(s.eventNet ?? s.eventRevenue, s.eventOrders), cls: '',
       sub: `all events · today ${avgText(s.todayNet ?? s.todayRevenue, s.todayOrders)}` },
     { label: "Today's sales", value: money(s.todayNet ?? s.todayRevenue), cls: '',

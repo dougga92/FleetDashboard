@@ -393,6 +393,18 @@ Revenue / Orders / Photos); tap a column to open that date. Nothing is stored
 here: the venue database is the record, so a restart loses no history, but a
 venue whose PC is off shows no history until it reports again.
 
+## Venues that stopped reporting
+
+A venue whose PC no longer sends heartbeats (off-season, retired, a stolen or
+replaced laptop) still counts in **All events to date** and **Avg per order**:
+its last event (the newest saved night with an event name) is added up from the
+night archive, tax worked out the same way as live venues. The tile says
+"incl. Alabama, West Virgina (not reporting)" so it's clear where the extra comes
+from; `/api/fleet` lists them in `summary.notReporting`. A venue still reporting
+under the same name (a replaced PC with the same venue name) is not double
+counted: its old PC's nights only show in the reports. `TOTALS_EXCLUDE` and
+"(DEMO)" events are left out as usual.
+
 ## Venues left out of the totals
 
 `TOTALS_EXCLUDE` (app setting, comma-separated, case-insensitive match on the

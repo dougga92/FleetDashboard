@@ -153,9 +153,13 @@ app.get('/api/fleet', dashAuth, (_req, res) => {
   const dateOf = (v) => (v.today && /^\d{4}-\d{2}-\d{2}$/.test(v.today.date || '') ? v.today.date : null);
   const newest = venues.map(dateOf).filter(Boolean).sort().pop() || null;
   const countedToday = counted.filter(v => v.online || !newest || !dateOf(v) || dateOf(v) === newest);   // online out west late = its own today
-  const todayTax = taxSum(v => v.today, countedToday), eventTax = taxSum(v => v.eventTotals, withEvent);
+  const todayTax = taxSum(v => v.today, countedToday);
   const todayRevenue = round2(sum(v => v.today && v.today.revenue, countedToday));
-  const eventRevenue = round2(sum(v => v.eventTotals.revenue, withEvent));
+  // Venues that stopped reporting (off-season, a stolen or replaced PC) still count in
+  // "All events to date": their last event, added up from the saved nights.
+  const gone = savedEventTotals();
+  const eventRevenue = round2(sum(v => v.eventTotals.revenue, withEvent) + sum(g => g.revenue, gone));
+  const eventTax = round2(taxSum(v => v.eventTotals, withEvent) + gone.reduce((t, g) => t + g.tax, 0));
   // License + off-site backup health (heartbeat `license` / `backup`, EventPhotos 1.6.1+).
   // Both are optional and may be null on a venue error: anything missing counts as unknown.
   const lic = (v) => (v.license && typeof v.license === 'object' ? v.license : null);
@@ -189,8 +193,9 @@ app.get('/api/fleet', dashAuth, (_req, res) => {
       taxMissing:    countedToday.filter(v => taxOf(v.today, v) === null).map(v => v.venue),
       todayDate:     newest,
       notToday:      counted.filter(v => !countedToday.includes(v)).map(v => v.venue),   // last report is an older date
-      eventOrders:   sum(v => v.eventTotals.orders, withEvent),
-      eventVenues:   withEvent.length,
+      eventOrders:   sum(v => v.eventTotals.orders, withEvent) + sum(g => g.orders, gone),
+      eventVenues:   withEvent.length + gone.length,
+      notReporting:  gone.map(g => g.venue),                // saved venues counted in the event totals
       todayEmails,
       eventEmails,
       allEmails,
@@ -252,6 +257,26 @@ function savedGroups() {
     byName.get(n).push(sv);
   }
   return { byName, liveNames };
+}
+// "All events to date" for saved venues not reporting now (and not excluded): each
+// one's last event (newest night with an event name), summed from its saved nights.
+function savedEventTotals() {
+  const { byName, liveNames } = savedGroups();
+  const out = [];
+  for (const [n, list] of byName) {
+    if (liveNames.has(n)) continue;
+    const venue = list[0].venue;
+    if (!inTotals({ venue })) continue;
+    const nights = savedNights([...list].sort((a, b) => String(b.last).localeCompare(String(a.last))).map(x => x.key));
+    const ev = (nights.find(r => r.event) || {}).event;
+    if (!ev || /\(DEMO\)/i.test(ev)) continue;
+    const rows = nights.filter(r => r.event === ev);
+    const rate = { taxRate: list[0].taxRate };
+    const t = { venue, event: ev, orders: 0, revenue: 0, tax: 0 };
+    for (const r of rows) { t.orders += Number(r.orders) || 0; t.revenue += Number(r.revenue) || 0; t.tax += taxOf(r, rate) || 0; }
+    if (t.orders || t.revenue) out.push(t);
+  }
+  return out;
 }
 // Saved nights for these keys, merged by date (first key wins), newest first.
 function savedNights(keys) {
