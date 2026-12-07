@@ -103,13 +103,13 @@ function renderSummary(s) {
 function eventBlock(v) {
   if (v.saved) return '';
   const e = v.eventTotals;
-  if (!e) return v.event ? '<div class="event-total muted">Event total: update venue to show</div>' : '';
-  const since = e.since ? ' since ' + new Date(e.since + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
+  if (!e) return v.event ? '<div class="ev"><div class="sec-title">This event</div><div class="ev-meta">Update venue to show</div></div>' : '';
+  const since = e.since ? 'since ' + new Date(e.since + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
   return `
-      <div class="event-total">
-        <span class="nowrap"><span class="event-money">${money(netOf(e, v))}</span> <span class="money-label">sales</span></span>
-        <span class="nowrap"><span class="event-money">${taxMoney(e, v)}</span> <span class="money-label">tax</span></span>
-        <span class="money-label event-meta">this event${esc(since)} · ${e.orders || 0} order${e.orders === 1 ? '' : 's'} · avg ${avgText(netOf(e, v), e.orders)} · ${saleRate(e.orders, e.photos)} photo→sale</span>
+      <div class="ev">
+        <div class="sec-title">This event${since ? ` <span class="sec-sub">${esc(since)}</span>` : ''}</div>
+        <div class="ev-money"><span><b>${money(netOf(e, v))}</b> sales</span><span><b class="ev-tax">${taxMoney(e, v)}</b> tax</span></div>
+        <div class="ev-meta">${num(e.orders)} order${e.orders === 1 ? '' : 's'} · avg ${avgText(netOf(e, v), e.orders)} · ${saleRate(e.orders, e.photos)} sale rate</div>
       </div>`;
 }
 
@@ -191,7 +191,7 @@ function salesBlock(v) {
   if (!today && !ev) return '';
   return `
       <div class="mix">
-        <div class="mix-title">What's selling ${cardDay(v)}</div>
+        <div class="sec-title">What's selling ${cardDay(v)}</div>
         ${today || '<div class="mix-row muted">Not reported</div>'}
         ${ev ? `<details class="mix-event"><summary>This event</summary>${ev}</details>` : ''}
       </div>`;
@@ -438,10 +438,11 @@ function weatherChip(v) {
   const icon = bad ? WX_ICON[bad.kind] : (main.match(/^\p{Extended_Pictographic}\uFE0F?/u) || ['🌙'])[0];
   const head = bad ? bad.text : main.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, '');
   const sub = bad ? main + (extra ? ' · ' + extra : '') : extra;
+  const line = [head, sub].filter(Boolean).join(' · ');
   return `
-      <div class="wx wx-bad wx-${bad ? bad.kind : 'good'}" title="${esc((w.place || 'Weather') + at)}">
+      <div class="wx wx-bad wx-${bad ? bad.kind : 'good'}" title="${esc(line + ' · ' + (w.place || 'Weather') + at)}">
         <span class="wx-big" aria-hidden="true">${icon}</span>
-        <span class="wx-txt"><b>${esc(head)}</b>${sub ? `<span class="wx-sub">${esc(sub)}</span>` : ''}</span>
+        <span class="wx-txt"><b>${esc(head)}</b>${sub ? `<span class="wx-sub"> · ${esc(sub)}</span>` : ''}</span>
       </div>`;
 }
 
@@ -520,8 +521,23 @@ function renderHealthChips(s) {
   for (const el of els) el.innerHTML = html;
 }
 
+// Card layout (1.30): the same blocks in the same order on every card, so cards in a
+// row line up: head · weather · money + best night · today's numbers · this event ·
+// what's selling · then, pinned to the bottom, tools · alerts · health · footer.
+// Alerts sit at the bottom so a venue with three of them doesn't push its numbers down.
+function statStrip(t, v) {
+  const cell = (val, label, tip) => `<div class="stat"${tip ? ` title="${esc(tip)}"` : ''}><div class="stat-v">${val}</div><div class="stat-k">${label}</div></div>`;
+  return `<div class="stats">
+        ${cell(num(t.orders), 'Orders')}
+        ${cell(avgText(netOf(t, v), t.orders, true), 'Avg')}
+        ${cell(num(t.photos), 'Photos')}
+        ${cell(num(t.emails), 'Emails')}
+        ${cell(saleRate(t.orders, t.photos), 'Sale rate', 'Photo → sale: orders ÷ photos')}
+      </div>`;
+}
 function card(v, sale) {
   const t = v.today || {};
+  const noTax = taxOf(t, v) === null;
   return `
     <div class="card ${v.saved ? 'saved' : v.online ? 'online' : 'offline'}${sale ? ' sale-pulse' : ''}" data-key="${esc(keyOf(v))}">
       ${sale ? `<span class="sale-pop" aria-live="polite">+${sale.orders} sale${sale.orders === 1 ? '' : 's'}${sale.revenue > 0 ? ' · ' + money(sale.revenue) : ''}</span>` : ''}
@@ -529,48 +545,41 @@ function card(v, sale) {
         <span class="drag-handle" title="Drag to reorder" aria-label="Drag to reorder">⠿</span>
         <div class="card-title">
           <div class="venue-name">${esc(v.venue || 'Unknown venue')}${watchedFor(v) ? ' <span class="missing-tag" title="Marked missing: every check-in is recorded with its IP">Missing</span>' : ''}</div>
-          ${v.event || v.digitalOnly ? `<div class="venue-event">${esc(v.event || '')}${v.digitalOnly ? `${v.event ? ' · ' : ''}<span class="digital-tag" title="No printers at this venue: printer alerts are hidden">Digital only</span>` : ''}</div>` : ''}
+          ${v.event || v.digitalOnly || !counts(v) ? `<div class="venue-event">${esc(v.event || '')}${v.digitalOnly ? `${v.event ? ' · ' : ''}<span class="digital-tag" title="No printers at this venue: printer alerts are hidden">Digital only</span>` : ''}${counts(v) ? '' : ' <span class="not-total" title="Toy-donation prints and digitals: left out of the fleet totals">not in totals</span>'}</div>` : ''}
         </div>
         <div class="pills">${statusPill(v)}${viewDate ? '' : hoursPill(v)}</div>
       </div>
       ${weatherChip(v)}
-      ${viewDate ? '' : alertsBlock(v)}
 
       <div class="card-money">
         <div class="money-pair">
           <span class="money">${money(netOf(t, v))}</span>
-          <span class="money-label">sales ${cardDay(v)}${taxOf(t, v) === null ? ' · incl. tax' : ''}</span>
+          <span class="money-label">sales ${cardDay(v)}${noTax ? ' · incl. tax' : ''}${v.saved ? '' : lastSaleChip(v)}</span>
         </div>
-        <div class="money-pair tax-pair" title="${taxOf(t, v) === null ? 'Needs the venue update that sends its tax rate' : 'Sales tax collected'}">
+        <div class="money-pair tax-pair" title="${noTax ? 'Needs the venue update that sends its tax rate' : 'Sales tax collected'}">
           <span class="tax-money">${taxMoney(t, v)}</span>
-          <span class="money-label">tax${taxOf(t, v) === null ? ' · update venue' : esc(rateText(v))}</span>
+          <span class="money-label">tax${noTax ? ' · update venue' : esc(rateText(v))}</span>
         </div>
-        ${counts(v) ? '' : '<span class="not-total" title="Toy-donation prints and digitals: left out of the fleet totals">not in fleet totals</span>'}
       </div>
-      ${typeof recordTag === 'function' ? recordTag(v) : ''}
+      ${typeof bestBar === 'function' ? bestBar(v) : ''}
 
+      ${statStrip(t, v)}
       ${eventBlock(v)}
-
-      <div class="metrics">
-        <div class="metric"><div class="metric-value">${t.orders || 0}</div><div class="metric-label">Orders</div></div>
-        <div class="metric"><div class="metric-value">${avgText(netOf(t, v), t.orders, true)}</div><div class="metric-label">Avg order</div></div>
-        <div class="metric"><div class="metric-value">${t.photos || 0}</div><div class="metric-label">Photos</div></div>
-        <div class="metric"><div class="metric-value">${num(t.emails)}</div><div class="metric-label">Emails</div></div>
-        <div class="metric metric-wide"><div class="metric-value">${saleRate(t.orders, t.photos)}</div><div class="metric-label">Photo → sale (orders ÷ photos)</div></div>
-      </div>
-
       ${salesBlock(v)}
-      <div class="card-tools">
-        <button type="button" class="vr-btn" title="Everything this venue sold, night by night">📊 Sales report</button>
-        ${v.saved ? '' : rustdeskBlock(v) + lastSaleChip(v)}
-      </div>
 
-      ${healthRow(v)}
-      ${v.saved ? `<div class="card-foot"><span class="meta">Not reporting now · last night ${esc(dayName(v.lastDate))}</span></div>` : `<div class="card-foot">
-        ${machinesRow(v)}
-        <span class="meta">${v.online ? 'updated ' + ago(v.ageSec) : 'last seen ' + ago(v.ageSec)}</span>
-        <span class="vers">${versionTag(v)}${fotoprintTag(v)}</span>
-      </div>`}
+      <div class="card-bottom">
+        <div class="card-tools">
+          <button type="button" class="vr-btn" title="Everything this venue sold, night by night">📊 Sales report</button>
+          ${v.saved ? '' : rustdeskBlock(v)}
+        </div>
+        ${viewDate ? '' : alertsBlock(v)}
+        ${healthRow(v)}
+        ${v.saved ? `<div class="card-foot"><span class="meta">Not reporting now · last night ${esc(dayName(v.lastDate))}</span></div>` : `<div class="card-foot">
+          ${machinesRow(v)}
+          <span class="meta">${v.online ? 'updated ' + ago(v.ageSec) : 'last seen ' + ago(v.ageSec)}</span>
+          <span class="vers">${versionTag(v)}${fotoprintTag(v)}</span>
+        </div>`}
+      </div>
     </div>`;
 }
 
@@ -1315,7 +1324,7 @@ function lastSaleChip(v) {
   if (viewDate) return '';                          // live only
   const ms = sinceLastSale(v);
   const when = v.lastSaleAt ? new Date(String(v.lastSaleAt).replace(' ', 'T') + 'Z').toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '';
-  return `<span class="last-sale" title="${ms === null ? 'No sale reported' : 'Last sale ' + esc(when)}">Last sale <b>${ms === null ? '—' : esc(agoShort(ms))}</b></span>`;
+  return ms === null ? '' : ` · <span class="last-sale" title="Last sale ${esc(when)}">last <b>${esc(agoShort(ms))}</b></span>`;
 }
 
 function rustdeskBlock(v) {

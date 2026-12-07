@@ -623,7 +623,6 @@ body.vr-open .fly-launch { background: rgba(57,135,229,.14); border-color: rgba(
 @media (max-width: 860px) { .changes-btn { font-size: 0.74rem; padding: 3px 9px; } }
 
 /* Records (insights.js) */
-.record-line { margin: -2px 0 10px; font-size: 0.8rem; font-weight: 700; color: #fbbf24; }
 .vr-recs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
 .vr-rec { display: flex; flex-direction: column; gap: 2px; text-align: left; font: inherit; color: inherit; background: var(--surface); border: 1px solid var(--border); border-radius: 11px; padding: 10px 12px; min-width: 0; }
 button.vr-rec { cursor: pointer; }
@@ -639,3 +638,50 @@ button.vr-rec:hover, button.vr-rec:focus-visible { border-color: var(--blue); ou
 .vr-hmc { height: 28px; border-radius: 5px; border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 0.7rem; }
 .vr-hmc.vr-l0 { color: transparent; background: var(--surface); }
 .vr-hbars { max-width: 640px; }
+
+/* ══ Card layout 1.30: same blocks, same order, alerts pinned to the bottom ══ */
+.grid { align-items: stretch; }
+.card { gap: 12px; }
+.card-bottom { margin-top: auto; display: flex; flex-direction: column; gap: 10px; }
+.sec-title { font-size: 0.68rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 6px; }
+.sec-sub { text-transform: none; letter-spacing: 0; opacity: .85; }
+/* weather: one slim line, full text in the tooltip */
+.wx-bad { margin: 0; padding: 6px 10px; gap: 8px; }
+.wx-big { font-size: 1.1rem; }
+.wx-txt { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 0.8rem; }
+.wx-txt b { font-size: 0.8rem; }
+/* money */
+.card-money { justify-content: space-between; align-items: flex-end; }
+.tax-pair { text-align: right; align-items: flex-end; }
+.tax-money { font-size: 1.35rem; color: var(--text); }
+.venue-event .not-total { display: inline-block; margin-left: 4px; padding: 0 7px; font-size: 0.66rem; vertical-align: 1px; }
+/* best night bar */
+.best { margin-top: -2px; font-size: 0.78rem; color: var(--muted); }
+.best-row { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 4px; font-variant-numeric: tabular-nums; }
+.best-row b { color: var(--text); font-weight: 600; }
+.best-v { white-space: nowrap; }
+.best-bar { height: 6px; border-radius: 999px; background: var(--surface-2, rgba(255,255,255,.06)); overflow: hidden; }
+.best-bar span { display: block; height: 100%; border-radius: 999px; background: var(--blue, #3987e5); }
+.best-close .best-v { color: var(--amber); font-weight: 700; }
+.best-close .best-bar span { background: var(--amber); }
+.best-beat { color: #fbbf24; font-weight: 700; }
+.best-beat .best-bar span { background: linear-gradient(90deg, #f59e0b, #fde047); }
+/* today's numbers: one strip */
+.stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); background: var(--bg); border: 1px solid var(--border); border-radius: 10px; }
+.stat { padding: 8px 2px; text-align: center; min-width: 0; }
+.stat + .stat { border-left: 1px solid var(--border); }
+.stat-v { font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat-k { font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin-top: 2px; white-space: nowrap; }
+/* this event */
+.ev { padding-top: 10px; border-top: 1px solid var(--border); }
+.ev-money { display: flex; justify-content: space-between; align-items: baseline; color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: .04em; }
+.ev-money b { font-size: 1.15rem; color: var(--text); font-weight: 800; letter-spacing: 0; font-variant-numeric: tabular-nums; }
+.ev-money .ev-tax { font-size: 0.95rem; font-weight: 700; }
+.ev-meta { color: var(--muted); font-size: 0.78rem; margin-top: 3px; font-variant-numeric: tabular-nums; }
+.mix { margin-top: 0; }
+/* bottom: tools row, then alerts, health, footer */
+.card-tools { margin-top: 0; padding-right: 0; align-items: center; min-height: 0; }
+.money-label .last-sale { position: static; border: 0; padding: 0; font-size: inherit; text-transform: none; letter-spacing: 0; }
+.card-bottom .alerts { margin: 0; }
+.card-bottom .alert { font-size: 0.8rem; padding: 6px 9px; }
+.card-bottom .health { margin: 0; }

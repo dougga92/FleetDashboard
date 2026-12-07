@@ -123,16 +123,34 @@ function liveRecord(nights) {
   const prev = bestBy(before, d => d.net);
   return live.net > prev.net ? { prev } : null;
 }
-function recordTag(v) {
-  if (v.saved) return '';
+// Best night, under Sales today: the venue's best other night (every saved night, every
+// season) and how close tonight (or the night being viewed) is to it, as a bar.
+// Blue below 75%, amber from 75% ("getting close"), gold once it's passed. Passing it
+// counts as a record (🏆) only after MIN_RECORD_NIGHTS earlier nights with a sale.
+function bestBar(v) {
   const nights = venueNights(v);
-  if (viewDate) {   // a past night: was it (still) the best ever?
-    const s = sold(nights);
-    const best = bestBy(s, d => d.net);
-    return best && best.date === viewDate && s.length > MIN_RECORD_NIGHTS ? '<div class="record-line">🏆 Best night ever</div>' : '';
+  const cur = viewDate || liveDate(v);
+  const night = nights.find(d => d.date === cur);
+  const others = sold(nights.filter(d => d.date !== cur));
+  const best = bestBy(others, d => d.net);
+  if (!best || !(best.net > 0))   // keep the row so cards line up
+    return '<div class="best best-none"><div class="best-row"><span>No best night yet</span><span class="best-v">—</span></div><div class="best-bar"></div></div>';
+  const net = night ? night.net : 0;
+  const pct = Math.round((net / best.net) * 100);
+  const when = shortDay(best.date);
+  const tip = `Best other night: ${dayName(best.date)}, ${money(best.net)} (${plural(best.orders, 'order')})`;
+  if (net > best.net) {
+    const rec = others.length >= MIN_RECORD_NIGHTS;
+    return `<div class="best best-beat" title="${esc(tip)}">
+        <div class="best-row"><span>${rec ? '🏆 Best night ever' : 'Above best night'}</span><span class="best-v">beat ${esc(when)} · ${esc(dollars(best.net))}</span></div>
+        <div class="best-bar"><span style="width:100%"></span></div>
+      </div>`;
   }
-  const r = liveRecord(nights);
-  return r ? `<div class="record-line" title="Best night before tonight: ${esc(dayName(r.prev.date))}, ${esc(money(r.prev.net))}">🏆 Best night ever · beat ${esc(shortDay(r.prev.date))} (${esc(dollars(r.prev.net))})</div>` : '';
+  const cls = pct >= 75 ? 'best-close' : '';
+  return `<div class="best ${cls}" title="${esc(tip)}">
+        <div class="best-row"><span>Best night <b>${esc(dollars(best.net))}</b> · ${esc(when)}</span><span class="best-v">${pct}%${pct >= 75 ? ' · close' : ''}</span></div>
+        <div class="best-bar"><span style="width:${Math.max(pct, net > 0 ? 2 : 0)}%"></span></div>
+      </div>`;
 }
 function fleetRecordNote() {
   const r = liveRecord(fleetNights('all').nights);

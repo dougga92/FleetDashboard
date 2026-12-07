@@ -393,6 +393,25 @@ Revenue / Orders / Photos); tap a column to open that date. Nothing is stored
 here: the venue database is the record, so a restart loses no history, but a
 venue whose PC is off shows no history until it reports again.
 
+## Venue card layout
+
+Every card has the same blocks in the same order, so cards in a row line up
+(1.30.0):
+
+1. Name, event (with "Digital only" / "not in totals" tags), status and Open pills
+2. Weather: one line (full text in the tooltip)
+3. **Sales today** (with "last 8m ago") and tax
+4. **Best night**: the venue's best other night (every saved night) and a bar showing
+   how close tonight is. Blue, amber from 75% ("close"), gold once passed:
+   "🏆 Best night ever · beat Nov 28" (the 🏆 needs 3+ earlier sale nights).
+   No history yet = an empty "No best night yet" row, so the card keeps its shape.
+5. Today in one strip: Orders · Avg · Photos · Emails · Sale rate (orders ÷ photos)
+6. **This event**: sales, tax, orders, avg, sale rate
+7. **What's selling**
+8. Pinned to the bottom: Sales report / RustDesk, then **alerts**, license + backup,
+   machines and versions. Alerts sit at the bottom so a venue with several of them
+   doesn't push its numbers out of line with its neighbours.
+
 ## Venues that stopped reporting
 
 A venue whose PC no longer sends heartbeats (off-season, retired, a stolen or
@@ -450,8 +469,9 @@ Worked out in the browser (`public/insights.js`) from the nights the board alrea
   AJ is Santa only, with his own hours) skip the 9/10 pm rule: open = first sale,
   close = last sale.
 - **Records**: best night / most orders / best per open hour / most nights in a row
-  (back-to-back days with a sale) / best weekday, over every saved night. "🏆 Best night ever" on a card (and fleet record
-  on the Today's sales tile) once tonight beats the best of 3+ earlier sale nights.
+  (back-to-back days with a sale) / best weekday, over every saved night. Each card shows its best night under Sales today with a
+  progress bar; "🏆 Best night ever" (and fleet record on the Today's sales tile) once
+  tonight beats the best of 3+ earlier sale nights.
 - **What rough weather costs**: each rough night (weather.js) vs that venue's fine nights
   on the same weekday (else all fine nights); live night and no-sale (closed) nights left out; needs 2+ fine nights.
 - **Busiest hours**: `saleHours.js` adds each heartbeat's rise in `today.orders`/`revenue`
