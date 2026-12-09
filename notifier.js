@@ -15,8 +15,9 @@
 // the board; an incident still active when the window opens is texted then.
 // All-clears for incidents that were texted are always sent.
 //
-// State is in memory. After a dashboard restart, a venue that was already dark is
-// unknown until it reports again (the board has no list of venues to expect).
+// State is in memory. After a dashboard restart, venues come back from lastSeen.js
+// (`restored`); one that was already dark over 12 h (closed for the night or the
+// season) is not texted as offline again, one that dropped shortly before still is.
 
 const env = process.env;
 const updater = require('./updater');
@@ -81,6 +82,7 @@ function activeFor(v, now, vKey) {
   const age = now - v.receivedAt;
   if (age > cfg.darkMs) {
     if (vKey && updater.quiet(vKey, now)) return out;   // an update restart: the gap is expected
+    if (v.restored && age > 12 * 3600e3) return out;    // long dark before a dashboard restart: not news
     out.push({ key: 'offline', severity: 'critical', since: v.receivedAt,
                message: `VENUE OFFLINE — no heartbeat in ${mins(age)} min` });
     return out;                       // its last alerts are stale; offline says it all

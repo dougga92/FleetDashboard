@@ -412,6 +412,19 @@ Every card has the same blocks in the same order, so cards in a row line up
    machines and versions. Alerts sit at the bottom so a venue with several of them
    doesn't push its numbers out of line with its neighbours.
 
+## Offline venues keep their cards (restarts)
+
+The board holds each venue's latest heartbeat in memory, and the App Service (Free
+plan, no Always On) unloads when idle and restarts on every deploy. Since 1.31.0
+`lastSeen.js` saves each venue's latest heartbeat (without `days[]`, at most every
+5 min per venue) to the Azure Table `lastseen` in the archive storage account
+(`LASTSEEN_TABLE` to rename; same managed identity, no keys) and loads it back on
+start-up. An offline venue keeps its card with its last numbers ("last seen 3h
+ago") instead of vanishing until it reports again. Venues not heard from in 30 days
+aren't restored (they stay in the reports as saved venues). Alert texts: a restored
+venue that was already dark over 12 h isn't texted as offline again.
+`/api/history` → `lastSeen` shows restored / writes / lastError.
+
 ## Venues that stopped reporting
 
 A venue whose PC no longer sends heartbeats (off-season, retired, a stolen or

@@ -17,6 +17,7 @@ const mailEvents = require('./mailEvents');     // per-email delivery log from v
 const weather = require('./weather');           // weather for each reported night (Open-Meteo history)
 const changelog = require('./changelog');       // product changelog.json from blob storage (cached)
 const archive = require('./archive');           // every night saved for good (Azure Table Storage)
+const lastSeen = require('./lastSeen');         // each venue's latest heartbeat, kept across restarts
 const watch = require('./watch');               // missing (stolen/lost) venue laptops: sightings + IPs
 const saleHours = require('./saleHours');       // which hour of the night each sale happened (busiest hours)
 
@@ -75,6 +76,7 @@ const round2 = (n) => Math.round(n * 100) / 100;
 // Latest heartbeat per venue, keyed by machineId (stable per box) then venue name.
 const fleet = new Map();
 const venueKey = (p) => p.machineId || p.venue || 'unknown';
+lastSeen.restore(fleet);   // offline venues keep their cards after a restart
 
 const countOf = (n) => Math.max(0, Math.floor(Number(n) || 0));
 
@@ -88,6 +90,7 @@ app.post('/api/heartbeat', (req, res) => {
   const digitalOnly = isDigitalOnly(p);
   const alerts = digitalOnly && Array.isArray(p.alerts) ? p.alerts.filter(a => !(a && PRINT_ALERT_KEYS.has(a.key))) : p.alerts;
   fleet.set(venueKey(p), { ...p, alerts, digitalOnly, receivedAt: Date.now() });
+  lastSeen.save(venueKey(p), fleet.get(venueKey(p)));
   const update = updater.onHeartbeat(venueKey(p), p);   // only while an update is pending for this venue
   res.json(update ? { ok: true, update } : { ok: true });
   saveNights(p);
@@ -315,7 +318,7 @@ app.get('/api/history', dashAuth, (_req, res) => {
       days: nights.map(stripRec), savedNights: nights.length,
       weather: Object.fromEntries(nights.filter(r => r.weather).map(r => [r.date, r.weather])) };
   }).filter(v => v.days.length);
-  res.json({ venues, saved, archive: archive.status(), generatedAt: new Date().toISOString() });
+  res.json({ venues, saved, archive: archive.status(), lastSeen: lastSeen.status(), generatedAt: new Date().toISOString() });
 });
 
 // Every night, every venue, as a spreadsheet (CSV): saved nights plus whatever venues
