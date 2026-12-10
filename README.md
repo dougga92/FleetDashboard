@@ -430,15 +430,21 @@ isn't, because photos per family vary 4–20×.
   as "~" because it's an estimate (± a few %). Not in the night archive or the past-night
   views yet (venues send it for today and the current event only).
 
-## Missing laptops keep a card
+## Venues that stop reporting keep a card
 
-A venue on the **Missing laptops** watch list that isn't reporting gets a card on the
-live board (1.33.0), built in the browser from its saved nights: a red **Missing**
-pill, the newest night with sales (labelled with its date, e.g. "Sales Sat, Nov 28"),
-best night, that night's numbers and what sold, and its last event's totals (newest
-night with an event name). The footer says when it last reported. Client-side only:
-the fleet totals already count it ("incl. … (not reporting)"), so nothing is
-counted twice. "Found it · stop watching" removes the card (it stays in the reports).
+- A live venue offline for **over 24 hours** shows a grey **Not reporting** pill instead
+  of the red Offline one (1.34.0).
+- Venues that aren't reporting at all (gone since before the last restart, or past the
+  30-day lastSeen window) get a card built in the browser from their saved nights: the
+  newest night with sales (labelled with its date, e.g. "Sales Sat, Nov 28"), best
+  night, what sold, and its last event's totals. Footer: when it last reported.
+  - **Missing laptops** (on the watch list): red **Missing** pill, whenever they last
+    reported (1.33.0). "Found it · stop watching" removes the card.
+  - **Any other venue** that reported in the last 30 days (`QUIET_CARD_DAYS`): grey
+    **Not reporting** pill (1.34.0). Test venues (`NO_QUIET_CARD`, now "Doug Test")
+    never get one.
+- Client-side only: the fleet totals already count these venues ("incl. … (not
+  reporting)"), so nothing is counted twice.
 
 ## Offline venues keep their cards (restarts)
 

@@ -138,7 +138,7 @@ function familiesTile() {
 // Running total for the venue's current event (all days). Older venue
 // versions don't send it yet.
 function eventBlock(v) {
-  if (v.saved && !v.missing) return '';
+  if (v.saved && !v.fromSaved) return '';
   const e = v.eventTotals;
   if (!e) return v.event ? '<div class="ev"><div class="sec-title">This event</div><div class="ev-meta">Update venue to show</div></div>' : '';
   const since = e.since ? 'since ' + new Date(e.since + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
@@ -373,8 +373,10 @@ function venueAlerts(v) {
   }));
 }
 const levelOf = (list) => list.some(a => a.severity === 'critical') ? 'critical' : list.length ? 'warn' : null;
+const QUIET_AFTER_SEC = 24 * 3600;   // offline this long = "Not reporting" (grey), not "Offline" (red)
 function statusPill(v) {
   if (v.missing) return '<span class="status-pill status-offline" title="Marked missing: not reporting. These are its last saved numbers"><span class="dot"></span>Missing</span>';
+  if (v.fromSaved || (!v.online && v.ageSec > QUIET_AFTER_SEC)) return `<span class="status-pill status-saved" title="Not reporting for over 24 hours${v.fromSaved ? ': these are its last saved numbers' : ''}"><span class="dot"></span>Not reporting</span>`;
   if (v.saved) return '<span class="status-pill status-saved" title="Not reporting now: these are its saved nights">💾 Saved</span>';
   const lvl = levelOf(venueAlerts(v));
   if (!v.online && v.remoteUpdate && v.remoteUpdate.state === 'pending') return '<span class="status-pill status-warn"><span class="dot"></span>Updating</span>';
@@ -1010,12 +1012,23 @@ function recordFor(v, date) {
   if (date === liveDate(v)) return v.today || {};
   return daysOf(v).find(d => d.date === date) || null;
 }
-// Missing laptops (on the watch list) that aren't reporting keep a card on the live
-// board, from their saved nights: the last night, its event's totals, what sold.
-// Client-side only: the fleet totals already count them ("incl. … (not reporting)").
-function missingCards() {
+// Venues that aren't reporting keep a card on the live board, built from their saved
+// nights (the newest night with sales, its event's totals, what sold):
+//  - missing laptops (on the watch list), whenever they last reported;
+//  - any other venue that reported in the last QUIET_CARD_DAYS days ("Not reporting").
+// Test venues (NO_QUIET_CARD) never get one. Client-side only: the fleet totals already
+// count these venues ("incl. … (not reporting)"), so nothing is counted twice.
+const QUIET_CARD_DAYS = 30;
+const addDays = (iso, n) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const NO_QUIET_CARD = /^doug test$/i;
+function savedCards() {
   const live = new Set(lastVenues.map(watchedFor).filter(Boolean));
-  return savedVenues.filter(v => { const w = watchedFor(v); return w && !live.has(w); }).map(v => {
+  const since = addDays(nowDate(), -QUIET_CARD_DAYS);
+  return savedVenues.filter(v => {
+    const w = watchedFor(v);
+    if (w) return !live.has(w);
+    return !NO_QUIET_CARD.test(String(v.venue || '').trim()) && !!v.lastDate && v.lastDate >= since;
+  }).map(v => {
     const days = daysOf(v);
     const last = days.find(d => Number(d.orders) > 0) || days.find(d => d.date === v.lastDate) || days[0];   // newest night with sales
     if (!last) return null;
@@ -1024,11 +1037,11 @@ function missingCards() {
     const sum = (k) => evDays.reduce((t, d) => t + (Number(d[k]) || 0), 0);
     const eventTotals = evDays.length ? { orders: sum('orders'), revenue: sum('revenue'), photos: sum('photos'), emails: sum('emails'),
       ...(evDays.every(d => d.tax != null) ? { tax: sum('tax') } : {}), since: evDays.map(d => d.date).sort()[0] } : null;
-    return { ...v, missing: true, shownDate: last.date, today: last, event: ev, eventTotals };
+    return { ...v, fromSaved: true, missing: !!watchedFor(v), shownDate: last.date, today: last, event: ev, eventTotals };
   }).filter(Boolean);
 }
 function shownVenues() {
-  if (!viewDate) return lastVenues.concat(missingCards());
+  if (!viewDate) return lastVenues.concat(savedCards());
   return pastVenues().map(v => {
     const r = recordFor(v, viewDate);
     if (!r) return null;
@@ -1049,7 +1062,7 @@ function allDates() {
 const nowDate = () => [...liveDates()].sort().pop();
 // A card's money label: the picked date, else "today", else (an offline venue whose
 // last report is an older date) that date, so last night's numbers don't read as today's.
-const staleDate = (v) => { if (viewDate || v.online) return null;   /* online out west late = still its own today */ const d = v.missing ? v.shownDate : liveDate(v); return d && d !== nowDate() ? d : null; };
+const staleDate = (v) => { if (viewDate || v.online) return null;   /* online out west late = still its own today */ const d = v.fromSaved ? v.shownDate : liveDate(v); return d && d !== nowDate() ? d : null; };
 const cardDay = (v) => viewDate ? esc(dayName(viewDate)) : staleDate(v) ? `<span class="stale-day" title="No report since then: these are that night's numbers">${esc(dayName(staleDate(v)))}</span>` : 'today';
 const pastDates = () => { const now = nowDate(); return allDates().filter(d => d !== now).reverse(); };   // newest first
 const hasHistory = () => pastVenues().some(v => daysOf(v).length);

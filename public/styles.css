@@ -691,3 +691,4 @@ button.vr-rec:hover, button.vr-rec:focus-visible { border-color: var(--blue); ou
 .ev .fam { margin-top: 4px; }
 .fam-k { flex: 0 0 auto; font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.05em; color: #c4b5fd; border: 1px solid rgba(196,181,253,.45); border-radius: 999px; padding: 1px 7px; }
 .fam b { color: var(--text); font-weight: 700; }
+.status-saved .dot { background: #94a3b8; }
