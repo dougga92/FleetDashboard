@@ -430,6 +430,16 @@ isn't, because photos per family vary 4–20×.
   as "~" because it's an estimate (± a few %). Not in the night archive or the past-night
   views yet (venues send it for today and the current event only).
 
+## Missing laptops keep a card
+
+A venue on the **Missing laptops** watch list that isn't reporting gets a card on the
+live board (1.33.0), built in the browser from its saved nights: a red **Missing**
+pill, the newest night with sales (labelled with its date, e.g. "Sales Sat, Nov 28"),
+best night, that night's numbers and what sold, and its last event's totals (newest
+night with an event name). The footer says when it last reported. Client-side only:
+the fleet totals already count it ("incl. … (not reporting)"), so nothing is
+counted twice. "Found it · stop watching" removes the card (it stays in the reports).
+
 ## Offline venues keep their cards (restarts)
 
 The board holds each venue's latest heartbeat in memory, and the App Service (Free

@@ -129,7 +129,7 @@ function liveRecord(nights) {
 // counts as a record (🏆) only after MIN_RECORD_NIGHTS earlier nights with a sale.
 function bestBar(v) {
   const nights = venueNights(v);
-  const cur = viewDate || liveDate(v);
+  const cur = viewDate || (v.missing ? v.shownDate : liveDate(v));
   const night = nights.find(d => d.date === cur);
   const others = sold(nights.filter(d => d.date !== cur));
   const best = bestBy(others, d => d.net);
