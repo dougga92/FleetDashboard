@@ -692,3 +692,5 @@ button.vr-rec:hover, button.vr-rec:focus-visible { border-color: var(--blue); ou
 .fam-k { flex: 0 0 auto; font-size: 0.62rem; text-transform: uppercase; letter-spacing: 0.05em; color: #c4b5fd; border: 1px solid rgba(196,181,253,.45); border-radius: 999px; padding: 1px 7px; }
 .fam b { color: var(--text); font-weight: 700; }
 .status-saved .dot { background: #94a3b8; }
+.quiet-note { margin: 10px 0 4px; padding: 10px 12px; border-radius: 10px; border: 1px dashed rgba(148,163,184,.4); color: #cbd5e1; font-size: 0.85rem; }
+.quiet-note span { display: block; margin-top: 2px; font-size: 0.74rem; color: var(--muted); }

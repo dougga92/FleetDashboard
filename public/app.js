@@ -576,9 +576,18 @@ function statStrip(t, v) {
         ${cell(saleRate(t.orders, t.photos), 'Sale rate', 'Photo → sale: orders ÷ photos')}
       </div>`;
 }
+// Not reported in over 24 hours (live board): the card hides its last night's numbers
+// (sales, best night, stats, families, what sold), so they can't be read as tonight's.
+// The event totals and the Sales report still have them.
+const isQuiet = (v) => !viewDate && (!!v.fromSaved || (!v.online && v.ageSec > QUIET_AFTER_SEC));
+function quietNote(v) {
+  const last = v.fromSaved ? v.lastDate : liveDate(v);
+  return `<div class="quiet-note">No report in over 24 hours${last ? ` · last night ${esc(dayName(last))}` : ''}<span>Its nights are in the Sales report</span></div>`;
+}
 function card(v, sale) {
   const t = v.today || {};
   const noTax = taxOf(t, v) === null;
+  const quiet = isQuiet(v);
   return `
     <div class="card ${v.saved ? 'saved' : v.online ? 'online' : 'offline'}${sale ? ' sale-pulse' : ''}" data-key="${esc(keyOf(v))}">
       ${sale ? `<span class="sale-pop" aria-live="polite">+${sale.orders} sale${sale.orders === 1 ? '' : 's'}${sale.revenue > 0 ? ' · ' + money(sale.revenue) : ''}</span>` : ''}
@@ -592,7 +601,7 @@ function card(v, sale) {
       </div>
       ${weatherChip(v)}
 
-      <div class="card-money">
+      ${quiet ? quietNote(v) : `<div class="card-money">
         <div class="money-pair">
           <span class="money">${money(netOf(t, v))}</span>
           <span class="money-label">sales ${cardDay(v)}${noTax ? ' · incl. tax' : ''}${v.saved ? '' : lastSaleChip(v)}</span>
@@ -605,9 +614,9 @@ function card(v, sale) {
       ${typeof bestBar === 'function' ? bestBar(v) : ''}
 
       ${statStrip(t, v)}
-      ${familiesLine(groupsOf(t), viewDate || v.fromSaved ? 'that night' : 'today')}
+      ${familiesLine(groupsOf(t), viewDate || v.fromSaved ? 'that night' : 'today')}`}
       ${eventBlock(v)}
-      ${salesBlock(v)}
+      ${quiet ? '' : salesBlock(v)}
 
       <div class="card-bottom">
         <div class="card-tools">
@@ -714,10 +723,15 @@ let lastVenues = [];
 let notifierState = null;          // server's texting status (GET /api/fleet .notifier)
 let dragging = null;
 
-const rev = (v) => netOf(v.today, v);   // before tax
+const rev = (v) => isQuiet(v) ? 0 : netOf(v.today, v);   // before tax; quiet cards hide (and sort by) no sales
 const byName = (a, b) => String(a.venue || '').localeCompare(String(b.venue || ''), undefined, { sensitivity: 'base' });
+// Missing (stolen / lost) laptops that aren't reporting always go last, whatever the sort.
+const lastOnBoard = (v) => !viewDate && !v.online && !!watchedFor(v);
 function sorted(venues) {
-  const list = venues.slice();
+  const all = venues.slice();
+  return sortedIn(all.filter(v => !lastOnBoard(v))).concat(sortedIn(all.filter(lastOnBoard)));
+}
+function sortedIn(list) {
   if (sortMode === 'high') return list.sort((a, b) => rev(b) - rev(a) || byName(a, b));
   if (sortMode === 'low')  return list.sort((a, b) => rev(a) - rev(b) || byName(a, b));
   if (sortMode === 'custom') {

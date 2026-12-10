@@ -451,6 +451,13 @@ isn't, because photos per family vary 4–20×.
     never get one.
 - Client-side only: the fleet totals already count these venues ("incl. … (not
   reporting)"), so nothing is counted twice.
+- **No stale numbers (1.36.0).** A card not reported in over 24 hours (a Not reporting
+  or Missing card) hides its last night's numbers on the live board: sales, best night,
+  stats, families and what sold give way to "No report in over 24 hours · last night
+  …". Its event totals stay, the past-night view and the Sales report still show
+  everything, and Highest $ / Lowest $ sort it as $0 tonight.
+- **Missing laptops go last (1.36.0)**, whatever the sort (Name, Highest $, Lowest $,
+  Drag to order), until they report again.
 
 ## Offline venues keep their cards (restarts)
 
