@@ -26,7 +26,7 @@ function venueNights(v) {
   if (v.today) m.set(live, { ...(m.get(live) || {}), ...v.today, date: live, event: (v.today && v.today.event) || (m.get(live) || {}).event || v.event });
   return [...m.values()].filter(d => d && d.date).sort((a, b) => a.date.localeCompare(b.date)).map(d => ({
     date: d.date, event: d.event || '', orders: Number(d.orders) || 0, photos: Number(d.photos) || 0,
-    net: netOf(d, v), tax: taxOf(d, v), mix: salesOf(d), live: d.date === live, wx: wxOf(v, d.date),
+    net: netOf(d, v), tax: taxOf(d, v), mix: salesOf(d), live: d.date === live, wx: wxOf(v, d.date), fam: famOf(d),
     ...openHours(v, d),   // open: hours open that night; openKnown: false = assumed (insights.js)
   }));
 }
@@ -65,6 +65,7 @@ function fleetNights(scope) {
       f.orders += d.orders; f.photos += d.photos; f.net += d.net; f.tax += d.tax || 0;
       f.open += d.open; f.openKnown = f.openKnown && d.openKnown;   // venue-hours added together
       f.mixes.push(d.mix); f.live = f.live || d.live;
+      if (d.fam) f.fam = { est: (f.fam ? f.fam.est : 0) + d.fam.est, sold: (f.fam ? f.fam.sold : 0) + d.fam.sold, n: (f.fam ? f.fam.n : 0) + 1 };
       f.by.push({ name: shortName(v), net: d.net, orders: d.orders, wx: d.wx, open: d.open });
       dates.set(d.date, f);
     }
@@ -73,6 +74,9 @@ function fleetNights(scope) {
   return { nights, per };
 }
 
+// A night's families (EventPhotos 1.9.0+, archived from 1.35.0): { est, sold, n } or null.
+function famOf(d) { const g = d && d.groups; return g && Number(g.estimated) > 0 ? { est: Number(g.estimated), sold: Number(g.sold) || 0, n: 1 } : null; }
+const famCell = (f) => f && f.est ? `<span title="${num(f.sold)} of ~${num(Math.round(f.est))} families bought (estimate)${f.n > 1 ? ' · ' + f.n + ' venues' : ''}">${Math.round(100 * f.sold / f.est)}% <span class="muted">of ~${num(Math.round(f.est))}</span></span>` : '<span class="muted">—</span>';
 const dollars = (n) => money(n).replace(/\.00$/, '');
 const plural = (n, w) => `${num(n)} ${w}${n === 1 ? '' : 's'}`;
 // Rough weather during open hours: the night's own, or (fleet) any venue's. → { icon, why } | null
@@ -288,7 +292,7 @@ function renderReport() {
     <section class="vr-sec">
       <h3>Night by night</h3>
       ${nightsRows.length ? `<div class="vr-table-wrap"><table class="vr-table">
-        <thead><tr><th>Night</th>${fleet ? '<th>Venues</th>' : ''}<th>Orders</th><th class="vr-mixh">Packages / à la carte</th><th>Sales</th><th>Upsells</th><th>Photos</th>${fleet ? '<th>Rough weather</th>' : '<th>Weather (open hours)</th>'}</tr></thead>
+        <thead><tr><th>Night</th>${fleet ? '<th>Venues</th>' : ''}<th>Orders</th><th class="vr-mixh">Packages / à la carte</th><th>Sales</th><th>Upsells</th><th>Photos</th><th title="Families who bought (estimate, EventPhotos 1.9.0+)">Families</th>${fleet ? '<th>Rough weather</th>' : '<th>Weather (open hours)</th>'}</tr></thead>
         <tbody>${nightsRows.map(d => `<tr class="${d.orders ? '' : 'vr-dim'}${d.date === rep.day ? ' vr-row-sel' : ''}" data-day="${d.date}" tabindex="0"${fleet ? ` data-tip="${esc(nightTip(d))}"` : ''}>
             <td class="nowrap">${esc(dayName(d.date))}${d.live ? ' <span class="vr-live">live</span>' : ''}</td>
             ${fleet ? `<td>${d.by.filter(x => x.orders > 0).length}</td>` : ''}
@@ -297,6 +301,7 @@ function renderReport() {
             <td class="nowrap">${d.orders ? money(d.net) : '—'}</td>
             <td>${d.mix && d.mix.upAmount ? dollars(d.mix.upAmount) : '—'}</td>
             <td>${num(d.photos)}</td>
+            <td class="nowrap">${famCell(d.fam)}</td>
             <td class="vr-wxtd">${fleet ? (roughOf(d) ? `<span class="vr-wxc vr-rough">${esc(roughOf(d).icon + ' ' + roughOf(d).why)}</span>` : '<span class="muted">—</span>') : wxCell(d.wx)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="vr-none-txt">Nothing yet.</p>'}
     </section>`;
 }

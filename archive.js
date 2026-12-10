@@ -36,7 +36,11 @@ function remember(rec) {
   saved.get(rec.venueKey).set(rec.date, rec);
   sigs.set(rec.venueKey + '|' + rec.date, sigOf(rec));
 }
-const sigOf = (r) => JSON.stringify([r.venue, r.taxRate, ...FIELDS.map(f => r[f]), r.sales, r.weather]);
+const sigOf = (r) => JSON.stringify([r.venue, r.taxRate, ...FIELDS.map(f => r[f]), r.sales, r.weather, r.groups]);
+// Families (EventPhotos 1.9.0 `groups`), only the numbers: { estimated, sold, soldPct, photosPerGroup, valleySec, photos }.
+const GROUP_KEYS = ['estimated', 'sold', 'soldPct', 'photosPerGroup', 'valleySec', 'photos'];
+const groupsOf = (g) => g && typeof g === 'object' && Number(g.estimated) > 0
+  ? Object.fromEntries(GROUP_KEYS.filter(k => g[k] != null && Number.isFinite(Number(g[k]))).map(k => [k, Number(g[k])])) : null;
 
 async function init() {
   try {
@@ -49,7 +53,7 @@ async function init() {
         remember({
           venueKey: e.venueKey || e.partitionKey, venue: e.venue, date: e.rowKey, taxRate: e.taxRate ?? null,
           ...Object.fromEntries(FIELDS.map(f => [f, e[f] ?? null])),
-          sales: json(e.sales), weather: json(e.weather), savedAt: e.savedAt,
+          sales: json(e.sales), weather: json(e.weather), groups: json(e.groups), savedAt: e.savedAt,
         });
       }
     } else if (FILE && fs.existsSync(FILE)) {
@@ -74,6 +78,7 @@ function write(rec) {
         ...Object.fromEntries(FIELDS.map(f => [f, rec[f] ?? null]).filter(([, x]) => x !== null)),
         ...(rec.taxRate != null ? { taxRate: rec.taxRate } : {}),
         sales: rec.sales ? JSON.stringify(rec.sales) : '', weather: rec.weather ? JSON.stringify(rec.weather) : '',
+        groups: rec.groups ? JSON.stringify(rec.groups) : '',
         savedAt: rec.savedAt,
       }, 'Replace');
     } else if (FILE) {
@@ -87,7 +92,7 @@ function write(rec) {
   });
 }
 
-// Save this venue's nights. rows = [{ date, event, orders, revenue, tax, photos, emails, sales }],
+// Save this venue's nights. rows = [{ date, event, orders, revenue, tax, photos, emails, sales, groups }],
 // wx = { date: weather summary } (may be partial).
 function saveVenue(key, v, rows, wx) {
   if (!enabled() || !loaded) return;
@@ -100,6 +105,7 @@ function saveVenue(key, v, rows, wx) {
       ...Object.fromEntries(FIELDS.map(f => [f, d[f] ?? (old ? old[f] : null)])),
       sales: d.sales || d.salesMix || (old ? old.sales : null),
       weather: (wx && wx[d.date]) || (old ? old.weather : null),
+      groups: groupsOf(d.groups) || (old ? old.groups || null : null),   // sent for today only: the last one before midnight stays
     };
     if (sigs.get(key + '|' + d.date) === sigOf(rec)) continue;   // unchanged
     rec.savedAt = new Date().toISOString();

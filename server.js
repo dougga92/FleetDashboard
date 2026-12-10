@@ -299,7 +299,10 @@ app.get('/api/history', dashAuth, (_req, res) => {
     const saved = savedNights([venueKey(v), ...(byName.get(nameOf(v.venue)) || []).map(x => x.key)]);
     // Add saved nights the venue no longer sends (older than its ~120-day window, or a replaced PC).
     const have = new Set(sent.map(d => d.date).concat(todayDate ? [todayDate] : []));
-    const days = sent.concat(saved.filter(r => !have.has(r.date)).map(stripRec))
+    // Venues send families (groups) for today only: past nights get theirs from the archive.
+    const savedBy = new Map(saved.map(r => [r.date, r]));
+    const withGroups = (d) => d.groups || !(savedBy.get(d.date) || {}).groups ? d : { ...d, groups: savedBy.get(d.date).groups };
+    const days = sent.map(withGroups).concat(saved.filter(r => !have.has(r.date)).map(stripRec))
       .sort((a, b) => b.date.localeCompare(a.date));
     const dates = [...have];
     // weather: date -> open-hours summary (null = venue sends no weather place; {} = still loading);
@@ -330,11 +333,12 @@ app.get('/api/export.csv', dashAuth, (_req, res) => {
   for (const v of fleet.values()) {
     const { rows: sent } = sentNights(v);
     const wx = weather.nightsFor(v, sent.map(d => d.date)) || {};
-    for (const d of sent) { const old = rows.get(nameOf(v.venue) + '|' + d.date); add(v.venue, d, v.taxRate ?? (old && old.taxRate), wx[d.date] || (old && old.wx)); }
+    for (const d of sent) { const old = rows.get(nameOf(v.venue) + '|' + d.date); add(v.venue, !d.groups && old && old.d.groups ? { ...d, groups: old.d.groups } : d, v.taxRate ?? (old && old.taxRate), wx[d.date] || (old && old.wx)); }
   }
   const cell = (x) => { const t = x == null ? '' : String(x); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
   const head = ['Venue', 'Date', 'Weekday', 'Event', 'Orders', 'Sales (no tax)', 'Tax', 'Paid (incl. tax)', 'Photos', 'Emails',
     'Package orders', 'A la carte orders', 'Packages', 'Prints', 'Digitals', 'Upsell items', 'Upsell $',
+    'Families (est.)', 'Families bought', 'Families bought %', 'Photos per family',
     'Weather', 'Low F', 'High F', 'Rain in', 'Wind mph', 'Rough night', 'Why'];
   const out = [head.join(',')];
   const sorted = [...rows.values()].sort((a, b) => a.d.date.localeCompare(b.d.date) || String(a.venue).localeCompare(String(b.venue)));
@@ -347,6 +351,7 @@ app.get('/api/export.csv', dashAuth, (_req, res) => {
       Number(d.orders) || 0, tax == null ? '' : round2(paid - tax), tax == null ? '' : round2(tax), round2(paid), Number(d.photos) || 0, Number(d.emails) || 0,
       o.packages ?? '', o.alaCarte ?? '', list(s.packages, 'count'), list(s.prints, 'qty'), s.digitals ?? '',
       s.addOns ? s.addOns.items ?? '' : '', s.addOns ? s.addOns.amount ?? '' : '',
+      ...(g => g ? [Math.round(g.estimated), g.sold ?? '', g.soldPct != null ? Math.round(g.soldPct * 10) / 10 : '', g.photosPerGroup != null ? Math.round(g.photosPerGroup * 10) / 10 : ''] : ['', '', '', ''])(d.groups && Number(d.groups.estimated) > 0 ? d.groups : null),
       w.label || '', w.loF ?? '', w.hiF ?? '', w.precipIn ?? '', w.windMph ?? '', wx ? (w.rough ? 'yes' : 'no') : '', w.why || ''].map(cell).join(','));
   }
   const day = new Date().toISOString().slice(0, 10);

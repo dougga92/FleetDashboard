@@ -605,7 +605,7 @@ function card(v, sale) {
       ${typeof bestBar === 'function' ? bestBar(v) : ''}
 
       ${statStrip(t, v)}
-      ${viewDate ? '' : familiesLine(groupsOf(t), 'today')}
+      ${familiesLine(groupsOf(t), viewDate || v.fromSaved ? 'that night' : 'today')}
       ${eventBlock(v)}
       ${salesBlock(v)}
 

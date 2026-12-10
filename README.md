@@ -427,8 +427,14 @@ isn't, because photos per family vary 4–20×.
   it (current events; today from the venues on the newest date), never an average of
   venue percents.
 - Missing `groups` (older venue, too few photos) = nothing shown, never zeros. Shown
-  as "~" because it's an estimate (± a few %). Not in the night archive or the past-night
-  views yet (venues send it for today and the current event only).
+  as "~" because it's an estimate (± a few %).
+- **Saved per night (1.35.0).** Venues send `groups` for today only, so the archive keeps
+  each night's (the last one before midnight stays; a later heartbeat without it never
+  wipes it). From 1.35.0 on, past nights show it: the card's Families line in the
+  past-night view and on Not reporting cards, a **Families** column in the reports'
+  Night by night table (fleet = Σsold ÷ Σestimated of the venues that sent it), and
+  four CSV columns (Families (est.), Families bought, Families bought %, Photos per
+  family). Nights before 2026-12-09 have none: venues never sent them.
 
 ## Venues that stop reporting keep a card
 
