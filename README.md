@@ -412,6 +412,24 @@ Every card has the same blocks in the same order, so cards in a row line up
    machines and versions. Alerts sit at the bottom so a venue with several of them
    doesn't push its numbers out of line with its neighbours.
 
+## Families (EventPhotos 1.9.0+)
+
+Venues on 1.9.0+ send `today.groups` and `eventTotals.groups`:
+`{ estimated, sold, soldPct, photosPerGroup, valleySec, photos }`, an estimate of the
+families photographed (from the gaps between photos, no PII) and how many bought.
+`soldPct` is already a percent. It's the number to compare venues by: orders ÷ photos
+isn't, because photos per family vary 4–20×.
+
+- Card: a **Families** line under today's numbers and in **This event**:
+  "~1,036 · 373 bought (36%) · 9.7 photos each". The tooltip has the exact percent,
+  photo count and `valleySec` (the venue's auto-tuned gap threshold, diagnostic).
+- Left rail: **Families who bought**, Σsold ÷ Σestimated over the venues that send
+  it (current events; today from the venues on the newest date), never an average of
+  venue percents.
+- Missing `groups` (older venue, too few photos) = nothing shown, never zeros. Shown
+  as "~" because it's an estimate (± a few %). Not in the night archive or the past-night
+  views yet (venues send it for today and the current event only).
+
 ## Offline venues keep their cards (restarts)
 
 The board holds each venue's latest heartbeat in memory, and the App Service (Free

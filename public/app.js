@@ -88,6 +88,7 @@ function renderSummary(s) {
       sub: `sales, no tax · ${s.eventOrders} order${s.eventOrders === 1 ? '' : 's'} · ${s.eventVenues} venue${s.eventVenues === 1 ? '' : 's'}${exclNote(s.excluded)}${goneNote(s.notReporting)}${taxMissNote(s.taxMissing)}` },
     { label: 'Avg per order', value: avgText(s.eventNet ?? s.eventRevenue, s.eventOrders), cls: '',
       sub: `all events · today ${avgText(s.todayNet ?? s.todayRevenue, s.todayOrders)}` },
+    familiesTile(),
     { label: "Today's sales", value: money(s.todayNet ?? s.todayRevenue), cls: '',
       sub: `no tax · ${s.todayOrders} order${s.todayOrders === 1 ? '' : 's'}${exclNote(s.excluded)}${notTodayNote(s.notToday)}${taxMissNote(s.taxMissing)}${typeof fleetRecordNote === 'function' ? fleetRecordNote() : ''}` },
     { label: 'Tax today', value: money(s.todayTax), cls: '',
@@ -95,7 +96,43 @@ function renderSummary(s) {
     { label: 'Emails sent, all dates', value: num(s.allEmails), cls: '',
       sub: `${s.allEmailsSince ? 'since ' + new Date(s.allEmailsSince + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) + ' · ' : ''}this event ${num(s.eventEmails)} · today ${num(s.todayEmails)}` },
   ];
-  renderTiles(tiles);
+  renderTiles(tiles.filter(Boolean));
+}
+
+// ── Families (EventPhotos 1.9.0+: today.groups / eventTotals.groups) ──
+// An estimate of the families photographed, from the gaps between photos (no PII),
+// and how many bought: soldPct is already a percent. Absent on older venues or when
+// there are too few photos: then nothing shows (never zeros). soldPct is the number to
+// compare venues by: orders ÷ photos isn't, because photos per family vary 4–20×.
+const groupsOf = (x) => { const g = x && x.groups; return g && typeof g === 'object' && Number(g.estimated) > 0 ? g : null; };
+const pctText = (x) => Number.isFinite(Number(x)) ? Math.round(Number(x)) + '%' : '—';
+function familiesLine(g, when) {
+  if (!g) return '';
+  const est = num(Math.round(Number(g.estimated))), sold = num(g.sold);
+  const ppg = Number.isFinite(Number(g.photosPerGroup)) ? Number(g.photosPerGroup).toFixed(1) : null;
+  const tip = `Estimate (±a few %) from the gaps between photos: ~${est} families ${when}, ${sold} bought` +
+    (Number.isFinite(Number(g.soldPct)) ? ` (${Number(g.soldPct).toFixed(1)}%)` : '') +
+    (ppg ? ` · ${ppg} photos per family` : '') + (g.photos != null ? ` · from ${num(g.photos)} photos` : '') +
+    (g.valleySec != null ? ` · gap threshold ${g.valleySec}s` : '');
+  return `<div class="fam" title="${esc(tip)}"><span class="fam-k">Families</span><span><b>~${est}</b> · <b>${sold}</b> bought (<b>${pctText(g.soldPct)}</b>)${ppg ? ` · ${ppg} photos each` : ''}</span></div>`;
+}
+// Fleet rollup: Σsold ÷ Σestimated (not an average of venue percents, which would
+// weigh a 5-family venue like a 500-family one). Live venues' current events, and
+// tonight from the venues on the newest date.
+function familiesTile() {
+  const add = (pick, ok) => {
+    let e = 0, s = 0, n = 0;
+    for (const v of lastVenues) { const g = ok(v) ? groupsOf(pick(v)) : null; if (g) { e += Number(g.estimated) || 0; s += Number(g.sold) || 0; n++; } }
+    return n && e > 0 ? { e, s, n, pct: (s / e) * 100 } : null;
+  };
+  const ev = add(v => v.eventTotals, () => true);
+  const now = nowDate();
+  const td = add(v => v.today, v => liveDate(v) === now);
+  const main = ev || td;
+  if (!main) return null;
+  return { label: 'Families who bought', value: main.pct.toFixed(1) + '%', cls: '',
+    sub: `${ev ? 'this event' : 'today'} · ${num(main.s)} of ~${num(Math.round(main.e))} families · ${main.n} venue${main.n === 1 ? '' : 's'}` +
+      (ev && td ? ` · today ${td.pct.toFixed(1)}% (${num(td.s)} of ~${num(Math.round(td.e))})` : '') + ' · estimate' };
 }
 
 // Running total for the venue's current event (all days). Older venue
@@ -110,6 +147,7 @@ function eventBlock(v) {
         <div class="sec-title">This event${since ? ` <span class="sec-sub">${esc(since)}</span>` : ''}</div>
         <div class="ev-money"><span><b>${money(netOf(e, v))}</b> sales</span><span><b class="ev-tax">${taxMoney(e, v)}</b> tax</span></div>
         <div class="ev-meta">${num(e.orders)} order${e.orders === 1 ? '' : 's'} · avg ${avgText(netOf(e, v), e.orders)} · ${saleRate(e.orders, e.photos)} sale rate</div>
+        ${familiesLine(groupsOf(e), 'this event')}
       </div>`;
 }
 
@@ -564,6 +602,7 @@ function card(v, sale) {
       ${typeof bestBar === 'function' ? bestBar(v) : ''}
 
       ${statStrip(t, v)}
+      ${viewDate ? '' : familiesLine(groupsOf(t), 'today')}
       ${eventBlock(v)}
       ${salesBlock(v)}
 
