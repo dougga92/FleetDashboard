@@ -90,7 +90,8 @@ function renderSummary(s) {
       sub: `all events · today ${avgText(s.todayNet ?? s.todayRevenue, s.todayOrders)}` },
     familiesTile(),
     { label: "Today's sales", value: money(s.todayNet ?? s.todayRevenue), cls: '',
-      sub: `no tax · ${s.todayOrders} order${s.todayOrders === 1 ? '' : 's'}${exclNote(s.excluded)}${notTodayNote(s.notToday)}${taxMissNote(s.taxMissing)}${typeof fleetRecordNote === 'function' ? fleetRecordNote() : ''}` },
+      sub: `no tax · ${s.todayOrders} order${s.todayOrders === 1 ? '' : 's'}${exclNote(s.excluded)}${notTodayNote(s.notToday)}${taxMissNote(s.taxMissing)}`,
+      extra: typeof fleetBestBar === 'function' ? fleetBestBar(s) : '' },
     { label: 'Tax today', value: money(s.todayTax), cls: '',
       sub: `all events ${money(s.eventTax)}${exclNote(s.excluded)}` },
     { label: 'Emails sent, all dates', value: num(s.allEmails), cls: '',
@@ -573,7 +574,6 @@ function statStrip(t, v) {
         ${cell(avgText(netOf(t, v), t.orders, true), 'Avg')}
         ${cell(num(t.photos), 'Photos')}
         ${cell(num(t.emails), 'Emails')}
-        ${cell(saleRate(t.orders, t.photos), 'Sale rate', 'Photo → sale: orders ÷ photos')}
       </div>`;
 }
 // Not reported in over 24 hours (live board): the card hides its last night's numbers

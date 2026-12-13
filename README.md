@@ -412,6 +412,12 @@ Every card has the same blocks in the same order, so cards in a row line up
    machines and versions. Alerts sit at the bottom so a venue with several of them
    doesn't push its numbers out of line with its neighbours.
 
+- **1.37.0:** the stats strip is 4 boxes (Orders, Avg, Photos, Emails): Sale rate is
+  gone from it (still in the This event line and the reports). The left rail's
+  **Today's sales** tile has the same best-night bar as the cards, for the whole fleet:
+  today's sales vs the fleet's best other night (every counted venue added together
+  per date). It replaces the old "🏆 fleet record" note.
+
 ## Families (EventPhotos 1.9.0+)
 
 Venues on 1.9.0+ send `today.groups` and `eventTotals.groups`:

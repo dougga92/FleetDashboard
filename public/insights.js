@@ -131,11 +131,20 @@ function bestBar(v) {
   const nights = venueNights(v);
   const cur = viewDate || (v.fromSaved ? v.shownDate : liveDate(v));
   const night = nights.find(d => d.date === cur);
-  const others = sold(nights.filter(d => d.date !== cur));
+  return bestBarHtml(night ? night.net : 0, sold(nights.filter(d => d.date !== cur)));
+}
+// The fleet's best night (all counted venues added together per date) vs today's
+// sales, on the left rail's "Today's sales" tile.
+function fleetBestBar(s) {
+  if (viewDate) return '';
+  const cur = s.todayDate || nowDate();
+  return bestBarHtml(Number(s.todayNet ?? s.todayRevenue) || 0, sold(fleetNights('all').nights.filter(d => d.date !== cur)));
+}
+// net = this night's sales (no tax); others = the other sold nights to beat.
+function bestBarHtml(net, others) {
   const best = bestBy(others, d => d.net);
   if (!best || !(best.net > 0))   // keep the row so cards line up
     return '<div class="best best-none"><div class="best-row"><span>No best night yet</span><span class="best-v">—</span></div><div class="best-bar"></div></div>';
-  const net = night ? night.net : 0;
   const pct = Math.round((net / best.net) * 100);
   const when = shortDay(best.date);
   const tip = `Best other night: ${dayName(best.date)}, ${money(best.net)} (${plural(best.orders, 'order')})`;
@@ -151,10 +160,6 @@ function bestBar(v) {
         <div class="best-row"><span>Best night <b>${esc(dollars(best.net))}</b> · ${esc(when)}</span><span class="best-v">${pct}%${pct >= 75 ? ' · close' : ''}</span></div>
         <div class="best-bar"><span style="width:${Math.max(pct, net > 0 ? 2 : 0)}%"></span></div>
       </div>`;
-}
-function fleetRecordNote() {
-  const r = liveRecord(fleetNights('all').nights);
-  return r ? ` · 🏆 fleet record (beat ${shortDay(r.prev.date)}, ${dollars(r.prev.net)})` : '';
 }
 function recordsSection(nights, per) {
   const r = recordsOf(nights);

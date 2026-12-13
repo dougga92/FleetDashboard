@@ -667,7 +667,7 @@ button.vr-rec:hover, button.vr-rec:focus-visible { border-color: var(--blue); ou
 .best-beat { color: #fbbf24; font-weight: 700; }
 .best-beat .best-bar span { background: linear-gradient(90deg, #f59e0b, #fde047); }
 /* today's numbers: one strip */
-.stats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); background: var(--bg); border: 1px solid var(--border); border-radius: 10px; }
+.stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); background: var(--bg); border: 1px solid var(--border); border-radius: 10px; }
 .stat { padding: 8px 2px; text-align: center; min-width: 0; }
 .stat + .stat { border-left: 1px solid var(--border); }
 .stat-v { font-size: 1rem; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -694,3 +694,4 @@ button.vr-rec:hover, button.vr-rec:focus-visible { border-color: var(--blue); ou
 .status-saved .dot { background: #94a3b8; }
 .quiet-note { margin: 10px 0 4px; padding: 10px 12px; border-radius: 10px; border: 1px dashed rgba(148,163,184,.4); color: #cbd5e1; font-size: 0.85rem; }
 .quiet-note span { display: block; margin-top: 2px; font-size: 0.74rem; color: var(--muted); }
+.tile .best { grid-column: 1 / -1; margin-top: 8px; font-size: 0.76rem; }
