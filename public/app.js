@@ -584,6 +584,18 @@ function quietNote(v) {
   const last = v.fromSaved ? v.lastDate : liveDate(v);
   return `<div class="quiet-note">No report in over 24 hours${last ? ` · last night ${esc(dayName(last))}` : ''}<span>Its nights are in the Sales report</span></div>`;
 }
+// Cards are short: everything from "This event" down (what sold, tools, alerts, health,
+// machine lights, versions) folds into "Event, sales & status". Which cards are open
+// is kept in THIS browser. Closed, the summary still shows the alert count and a
+// red/amber dot, so a problem is never hidden.
+const MORE_KEY = 'fleet.more';
+let moreOpenSet = null;   // loaded on first use (store is defined further down)
+const moreOpen = () => moreOpenSet || (moreOpenSet = new Set(store.get(MORE_KEY, [])));
+function moreBadges(v) {
+  const list = viewDate ? [] : venueAlerts(v);
+  const crit = list.filter(a => a.severity === 'critical').length, warn = list.length - crit;
+  return `<span class="more-badges">${crit ? `<span class="more-alert more-crit">${crit} critical</span>` : ''}${warn ? `<span class="more-alert more-warn">${warn} warning${warn === 1 ? '' : 's'}</span>` : ''}</span>`;
+}
 function card(v, sale) {
   const t = v.today || {};
   const noTax = taxOf(t, v) === null;
@@ -615,6 +627,8 @@ function card(v, sale) {
 
       ${statStrip(t, v)}
       ${familiesLine(groupsOf(t), viewDate || v.fromSaved ? 'that night' : 'today')}`}
+      <details class="more"${moreOpen().has(keyOf(v)) ? ' open' : ''}>
+        <summary class="more-sum"><span class="more-k">Event, sales &amp; status</span>${moreBadges(v)}</summary>
       ${eventBlock(v)}
       ${quiet ? '' : salesBlock(v)}
 
@@ -631,6 +645,7 @@ function card(v, sale) {
           <span class="vers">${versionTag(v)}${fotoprintTag(v)}</span>
         </div>`}
       </div>
+      </details>
     </div>`;
 }
 
@@ -769,6 +784,16 @@ function detectSales(venues) {
 
 function renderGrid() {
   const grid = $('grid');
+  if (!grid.dataset.moreWired) {   // remember which cards are open (toggle doesn't bubble: capture)
+    grid.dataset.moreWired = '1';
+    grid.addEventListener('toggle', (e) => {
+      const d = e.target;
+      if (!d.classList || !d.classList.contains('more')) return;
+      const k = d.closest('.card').dataset.key;
+      if (d.open) moreOpen().add(k); else moreOpen().delete(k);
+      store.set(MORE_KEY, [...moreOpen()]);
+    }, true);
+  }
   // Keep "This event" panels open across refreshes.
   const open = new Set([...grid.querySelectorAll('.card')].filter(c => c.querySelector('.mix-event[open]')).map(c => c.dataset.key));
   const rdOpen = new Set([...grid.querySelectorAll('.card')].filter(c => c.querySelector('.rd[open]')).map(c => c.dataset.key));

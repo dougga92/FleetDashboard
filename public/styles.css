@@ -695,3 +695,16 @@ button.vr-rec:hover, button.vr-rec:focus-visible { border-color: var(--blue); ou
 .quiet-note { margin: 10px 0 4px; padding: 10px 12px; border-radius: 10px; border: 1px dashed rgba(148,163,184,.4); color: #cbd5e1; font-size: 0.85rem; }
 .quiet-note span { display: block; margin-top: 2px; font-size: 0.74rem; color: var(--muted); }
 .tile .best { grid-column: 1 / -1; margin-top: 8px; font-size: 0.76rem; }
+
+/* Fold-down: "Event, sales & status" (everything from This event to the versions) */
+.more { margin-top: auto; }
+.more > :not(summary) { margin-top: 12px; }
+.more-sum { list-style: none; cursor: pointer; display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 10px; font-size: 0.74rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; user-select: none; }
+.more-sum::-webkit-details-marker { display: none; }
+.more-sum::before { content: '▸'; font-size: 0.8rem; transition: transform .15s; }
+.more[open] > .more-sum::before { transform: rotate(90deg); }
+.more-sum:hover { border-color: var(--border-strong); color: var(--text); }
+.more-badges { margin-left: auto; display: flex; gap: 6px; }
+.more-alert { text-transform: none; letter-spacing: 0; font-size: 0.72rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; }
+.more-crit { color: #fca5a5; background: rgba(239,68,68,.16); border: 1px solid rgba(239,68,68,.45); }
+.more-warn { color: #fcd34d; background: rgba(245,158,11,.14); border: 1px solid rgba(245,158,11,.4); }

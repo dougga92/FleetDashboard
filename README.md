@@ -418,6 +418,13 @@ Every card has the same blocks in the same order, so cards in a row line up
   today's sales vs the fleet's best other night (every counted venue added together
   per date). It replaces the old "🏆 fleet record" note.
 
+- **1.38.0: fold-down.** Cards show only the head, weather, sales, best night, stats and
+  families. Everything from **This event** down (what sold, Sales report/RustDesk,
+  alerts, license/backup, machine lights, versions) is under **Event, sales & status**,
+  closed by default. Which cards are open is remembered in this browser
+  (`fleet.more`). Closed, the bar still shows a red "N critical" / amber "N warnings"
+  badge, so alerts are never hidden.
+
 ## Families (EventPhotos 1.9.0+)
 
 Venues on 1.9.0+ send `today.groups` and `eventTotals.groups`:
