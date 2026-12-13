@@ -429,6 +429,15 @@ Every card has the same blocks in the same order, so cards in a row line up
   venues with no sale reported (and Not reporting cards) go last, by name. Missing
   laptops stay last, as in every sort.
 
+- **1.40.0: last sale amount.** The sales label reads "Sales today · last **$35.00** ·
+  4m ago". Venues send only `lastSaleAt`, so the server works the amount out: when
+  today's orders go up between two heartbeats, the jump in today's total (incl. tax,
+  same as the +sale pop-up) is saved as `lastSale { orders, amount, at }` on the venue
+  ("(2 sales)" when several fell between two check-ins). It stays until the next sale,
+  for every viewer, and survives restarts via lastSeen (saved every 5 min). Shown only
+  when it matches lastSaleAt (within 10 min), so a sale missed during a restart never
+  shows the wrong amount.
+
 ## Families (EventPhotos 1.9.0+)
 
 Venues on 1.9.0+ send `today.groups` and `eventTotals.groups`:

@@ -1437,7 +1437,11 @@ function lastSaleChip(v) {
   if (viewDate) return '';                          // live only
   const ms = sinceLastSale(v);
   const when = v.lastSaleAt ? new Date(String(v.lastSaleAt).replace(' ', 'T') + 'Z').toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) : '';
-  return ms === null ? '' : ` · <span class="last-sale" title="Last sale ${esc(when)}">last <b>${esc(agoShort(ms))}</b></span>`;
+  if (ms === null) return '';
+  // Amount (server-worked, v.lastSale) only when it's the same sale as lastSaleAt (within 10 min).
+  const ls = v.lastSale && Number(v.lastSale.amount) > 0 && Math.abs((Date.now() - ms) - Number(v.lastSale.at)) < 10 * 60e3 ? v.lastSale : null;
+  const amt = ls ? `<b class="last-amt">${esc(money(ls.amount))}</b>${ls.orders > 1 ? ` (${ls.orders} sales)` : ''} · ` : '';
+  return ` · <span class="last-sale" title="Last sale ${esc(when)}${ls ? ': ' + esc(money(ls.amount)) + ' incl. tax' + (ls.orders > 1 ? ', ' + ls.orders + ' sales between two check-ins' : '') : ''}">last ${amt}<b>${esc(agoShort(ms))}</b></span>`;
 }
 
 function rustdeskBlock(v) {

@@ -708,3 +708,4 @@ button.vr-rec:hover, button.vr-rec:focus-visible { border-color: var(--blue); ou
 .more-alert { text-transform: none; letter-spacing: 0; font-size: 0.72rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; }
 .more-crit { color: #fca5a5; background: rgba(239,68,68,.16); border: 1px solid rgba(239,68,68,.45); }
 .more-warn { color: #fcd34d; background: rgba(245,158,11,.14); border: 1px solid rgba(245,158,11,.4); }
+.last-amt { color: var(--green); }

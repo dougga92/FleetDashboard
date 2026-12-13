@@ -80,6 +80,19 @@ lastSeen.restore(fleet);   // offline venues keep their cards after a restart
 
 const countOf = (n) => Math.max(0, Math.floor(Number(n) || 0));
 
+// The last sale's amount. Venues send only lastSaleAt, so the amount is worked out here:
+// today's orders and total (incl. tax) went up since the previous heartbeat -> that jump
+// is the last sale ({ orders, amount, at }; orders > 1 when several fell between two
+// heartbeats). Kept until the next one, across nights and (via lastSeen) restarts.
+function lastSaleOf(prev, p) {
+  const was = prev && prev.today, now = p.today;
+  if (was && now && was.date === now.date && countOf(now.orders) > countOf(was.orders)) {
+    return { orders: countOf(now.orders) - countOf(was.orders),
+             amount: round2((Number(now.revenue) || 0) - (Number(was.revenue) || 0)), at: Date.now() };
+  }
+  return prev ? prev.lastSale || null : null;
+}
+
 // ── Ingest: venues POST here ─────────────────────────────────────────────────
 app.post('/api/heartbeat', (req, res) => {
   if (INGEST_KEY && req.get('x-venue-key') !== INGEST_KEY) {
@@ -89,7 +102,8 @@ app.post('/api/heartbeat', (req, res) => {
   if (!p.machineId && !p.venue) return res.status(400).json({ error: 'missing venue identity' });
   const digitalOnly = isDigitalOnly(p);
   const alerts = digitalOnly && Array.isArray(p.alerts) ? p.alerts.filter(a => !(a && PRINT_ALERT_KEYS.has(a.key))) : p.alerts;
-  fleet.set(venueKey(p), { ...p, alerts, digitalOnly, receivedAt: Date.now() });
+  const lastSale = lastSaleOf(fleet.get(venueKey(p)), p);
+  fleet.set(venueKey(p), { ...p, alerts, digitalOnly, ...(lastSale ? { lastSale } : {}), receivedAt: Date.now() });
   lastSeen.save(venueKey(p), fleet.get(venueKey(p)));
   const update = updater.onHeartbeat(venueKey(p), p);   // only while an update is pending for this venue
   res.json(update ? { ok: true, update } : { ok: true });
