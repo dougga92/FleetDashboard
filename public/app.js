@@ -749,6 +749,10 @@ function sorted(venues) {
 function sortedIn(list) {
   if (sortMode === 'high') return list.sort((a, b) => rev(b) - rev(a) || byName(a, b));
   if (sortMode === 'low')  return list.sort((a, b) => rev(a) - rev(b) || byName(a, b));
+  if (sortMode === 'recent') {   // newest sale first; venues with no sale reported go last, by name
+    const age = (v) => { const ms = v.fromSaved ? null : sinceLastSale(v); return ms === null ? Infinity : ms; };
+    return list.sort((a, b) => age(a) - age(b) || byName(a, b));
+  }
   if (sortMode === 'custom') {
     // Venues not placed yet (new ones) go at the end, by name.
     const pos = new Map(customOrder.map((k, i) => [k, i]));

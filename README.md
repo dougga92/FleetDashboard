@@ -425,6 +425,10 @@ Every card has the same blocks in the same order, so cards in a row line up
   (`fleet.more`). Closed, the bar still shows a red "N critical" / amber "N warnings"
   badge, so alerts are never hidden.
 
+- **1.39.0: Latest sale sort.** The sort bar has **Latest sale**: newest sale first;
+  venues with no sale reported (and Not reporting cards) go last, by name. Missing
+  laptops stay last, as in every sort.
+
 ## Families (EventPhotos 1.9.0+)
 
 Venues on 1.9.0+ send `today.groups` and `eventTotals.groups`:
