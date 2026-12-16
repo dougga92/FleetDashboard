@@ -30,8 +30,8 @@
         <button type="button" class="st-btn" id="st-print">Print</button>
       </div>
     </div>
-    <p class="st-rule">My payment = <b>12% of AJ's half</b> (6% of net). AJ keeps his full 50%; the rest of net is not mine.
-      Guarantees and staffing are expenses, so my fee never rides on them.</p>
+    <p class="st-rule">Net = raw total − expenses. AJ's payout = 50% of net. Doug's payment = 12% of AJ's payout (6% of net).
+      Guarantees and staffing are expenses, taken out before the split.</p>
 
     <section class="st-summary" id="st-summary" aria-label="Fleet totals"></section>
     <p class="st-msg" id="st-msg" role="status" hidden></p>
@@ -61,7 +61,7 @@
 
       <div class="st-grid">
         <label>AJ split % <input name="split_pct" inputmode="decimal" /></label>
-        <label>My fee % of AJ's half <input name="fee_pct" inputmode="decimal" /></label>
+        <label>Doug fee % of AJ's payout <input name="fee_pct" inputmode="decimal" /></label>
       </div>
 
       <div class="st-preview" id="st-preview" aria-live="polite"></div>

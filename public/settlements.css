@@ -19,12 +19,10 @@
 .st-danger { color: #fca5a5; border-color: rgba(239,68,68,.55); }
 .st-small { padding: 5px 10px; font-size: .8rem; }
 
-/* Fleet strip: MY total is the headline */
-.st-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.5fr); gap: 12px; margin-bottom: 24px; }
+/* Fleet strip: five equal tiles */
+.st-summary { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 24px; }
 .st-summary .tile-value { font-size: clamp(1rem, 13cqi, 1.7rem); }
-.st-mine { border-color: rgba(34,197,94,.55); background: linear-gradient(180deg, rgba(34,197,94,.12), var(--surface)); }
-.st-mine .tile-value { font-size: clamp(1.3rem, 15cqi, 2.4rem); }
-@media (max-width: 860px) { .st-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } .st-mine { grid-column: 1 / -1; } }
+@media (max-width: 860px) { .st-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 .st-msg { padding: 10px 14px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); }
 .st-msg.bad { border-color: var(--red); color: #fecaca; }
@@ -35,7 +33,6 @@
 .st-vhead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--border); padding-bottom: 8px; margin-bottom: 12px; }
 .st-vhead h2 { margin: 0; font-size: 1.2rem; }
 .st-vsum { color: var(--muted); font-variant-numeric: tabular-nums; font-size: .9rem; }
-.st-vsum b, .st-vtotal b { color: var(--green); }
 .st-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
 .st-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
 .st-chead { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
@@ -48,7 +45,6 @@
 .st-exp-line td { color: var(--muted); }
 .st-exp-line td:first-child { padding-left: 12px; }
 .st-net td { border-top: 1px solid var(--border-strong); font-weight: 700; padding-top: 7px; }
-.st-my td { font-weight: 800; color: var(--green); font-size: 1rem; }
 .st-notes { margin: 0; color: var(--muted); font-size: .85rem; white-space: pre-wrap; }
 .st-vtotal { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 10px 14px; border-radius: 10px; background: var(--surface-2);
   font-variant-numeric: tabular-nums; font-size: .88rem; }
@@ -92,7 +88,6 @@
 .st-preview { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 12px 14px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--border);
   font-variant-numeric: tabular-nums; font-size: .9rem; color: var(--muted); }
 .st-preview b { color: var(--text); }
-.st-preview .st-my, .st-preview .st-my b { color: var(--green); font-weight: 800; }
 #st-stored summary { cursor: pointer; color: var(--blue); font-size: .85rem; }
 #st-stored-list { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
 .st-dialog label.st-pick { flex-direction: row; align-items: center; gap: 8px; font-weight: 400; color: var(--text); font-size: .85rem; }
@@ -111,5 +106,4 @@
   .st-wrap { padding: 0; max-width: none; }
   .tile, .st-card, .st-vtotal { background: #fff !important; border-color: #999 !important; color: #000; break-inside: avoid; }
   .tile-label, .muted, .st-rule, .st-vsum, .st-exp-line td { color: #444 !important; }
-  .st-my td, .st-vsum b, .st-vtotal b, .tile-value.ok { color: #000 !important; }
 }

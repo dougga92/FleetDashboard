@@ -1,11 +1,10 @@
-// Settlements & Payouts page (/settlements/, owner-only).
+// Settlements & Payouts page (/settlements/, password-protected).
 //
 // PAYOUT MATH (exact, in whole cents, half-up at each step):
-//   net        = raw_total − sum(expenses)
-//   aj_payout  = net × split_pct   (default 50%)
-//   my_payment = aj_payout × fee_pct (default 12%)  → 6% of net
-// AJ keeps his full split; my payment is only fee_pct of AJ's half. Guarantees and
-// staffing paid to AJ are expense lines, so the fee never rides on them.
+//   net           = raw_total − sum(expenses)
+//   aj_payout     = net × split_pct        (default 50%)
+//   doug_payment  = aj_payout × fee_pct    (default 12%)  → 6% of net
+// Guarantees and staffing are expense lines, taken out before the split.
 // Nothing derived is stored: it's worked out here every time from the typed figures.
 
 const cents = (x) => Math.round((Number(x) || 0) * 100);
@@ -76,7 +75,7 @@ if (typeof document !== 'undefined') (() => {
     $('st-summary').innerHTML = [
       ['Raw', t.raw], ['Expenses', -t.exp], ['Net', t.net], ['AJ total', t.aj],
     ].map(([l, v]) => `<div class="tile"><div class="tile-label">${l}</div><div class="tile-value">${usd(v)}</div></div>`).join('') +
-      `<div class="tile st-mine"><div class="tile-label">My total</div><div class="tile-value ok">${usd(t.mine)}</div>
+      `<div class="tile"><div class="tile-label">Doug total</div><div class="tile-value">${usd(t.mine)}</div>
        <div class="tile-sub">${n} settlement${n === 1 ? '' : 's'} · ${byVenue().length} venue${byVenue().length === 1 ? '' : 's'}</div></div>`;
 
     const venues = byVenue();
@@ -84,10 +83,10 @@ if (typeof document !== 'undefined') (() => {
       const vt = totals(list);
       return `<section class="st-venue">
         <div class="st-vhead"><h2>${esc(venue)}</h2>
-          <div class="st-vsum">Net ${usd(vt.net)} · AJ ${usd(vt.aj)} · <b>Mine ${usd(vt.mine)}</b></div></div>
+          <div class="st-vsum">Net ${usd(vt.net)} · AJ ${usd(vt.aj)} · Doug ${usd(vt.mine)}</div></div>
         <div class="st-cards">${list.map(card).join('')}</div>
         ${list.length > 1 ? `<div class="st-vtotal"><span>${esc(venue)} subtotal (${list.length})</span>
-          <span>Raw ${usd(vt.raw)}</span><span>Expenses ${usd(-vt.exp)}</span><span>Net ${usd(vt.net)}</span><span>AJ ${usd(vt.aj)}</span><b>Mine ${usd(vt.mine)}</b></div>` : ''}
+          <span>Raw ${usd(vt.raw)}</span><span>Expenses ${usd(-vt.exp)}</span><span>Net ${usd(vt.net)}</span><span>AJ ${usd(vt.aj)}</span><span>Doug ${usd(vt.mine)}</span></div>` : ''}
       </section>`;
     }).join('') : '<p class="st-empty">No settlements yet. <b>+ Add settlement</b> to record the first one.</p>';
   }
@@ -102,7 +101,7 @@ if (typeof document !== 'undefined') (() => {
         ${(s.expenses || []).map(e => `<tr class="st-exp-line"><td>Less: ${esc(e.label)}</td><td>${usd(-cents(e.amount))}</td></tr>`).join('')}
         <tr class="st-net"><td>Net</td><td>${usd(c.net)}</td></tr>
         <tr><td>AJ payout (${pctTxt(c.split)})</td><td>${usd(c.aj)}</td></tr>
-        <tr class="st-my"><td>My payment (${pctTxt(c.fee)} of AJ's)</td><td>${usd(c.mine)}</td></tr>
+        <tr><td>Doug payment (${pctTxt(c.fee)} of AJ's)</td><td>${usd(c.mine)}</td></tr>
       </tbody></table>
       ${files.length ? `<div class="st-thumbs">${files.map(thumb).join('')}</div>` : ''}
       ${s.notes ? `<p class="st-notes">${esc(s.notes)}</p>` : ''}
@@ -145,7 +144,7 @@ if (typeof document !== 'undefined') (() => {
     const c = calc(s);
     $('st-preview').innerHTML = `<span>Raw <b>${usd(c.raw)}</b></span><span>− Expenses <b>${usd(c.exp)}</b></span>
       <span>= Net <b>${usd(c.net)}</b></span><span>AJ ${pctTxt(c.split)} <b>${usd(c.aj)}</b></span>
-      <span class="st-my">My ${pctTxt(c.fee)} of AJ's <b>${usd(c.mine)}</b></span>`;
+      <span>Doug ${pctTxt(c.fee)} of AJ's <b>${usd(c.mine)}</b></span>`;
   }
   function renderAttached() {
     $('st-attached').innerHTML = attached.length ? attached.map((f, i) => thumb(f, i, null, true)).join('') : '<span class="muted">No files attached.</span>';
@@ -261,7 +260,7 @@ if (typeof document !== 'undefined') (() => {
   $('st-csv').addEventListener('click', () => {
     const cell = (x) => { const t = x == null ? '' : String(x); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
     const d2 = (c) => (c / 100).toFixed(2);
-    const rows = [['Venue', 'Label', 'Period start', 'Period end', 'Raw total', 'Expenses', 'Expense lines', 'Net', 'AJ split %', 'AJ payout', 'My fee %', 'My payment', 'Files', 'Notes']];
+    const rows = [['Venue', 'Label', 'Period start', 'Period end', 'Raw total', 'Expenses', 'Expense lines', 'Net', 'AJ split %', 'AJ payout', 'Doug fee %', 'Doug payment', 'Files', 'Notes']];
     for (const [, list] of byVenue()) for (const s of list) {
       const c = calc(s);
       rows.push([s.venue, s.label, s.period_start, s.period_end, d2(c.raw), d2(c.exp), s.expenses.map(e => `${e.label}: ${e.amount.toFixed(2)}`).join('; '),
