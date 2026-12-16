@@ -284,6 +284,12 @@ section per venue with a subtotal; Export CSV and Print. Each card's **View atta
 button opens a viewer (‹ › or arrow keys): images and PDFs show there, anything else
 (spreadsheets) has a Download button.
 
+**Payments**: each settlement tracks three steps, each with its date: **Money received**
+(from the venue), **AJ paid**, **Doug paid** (`received_on`, `aj_paid_on`, `doug_paid_on`,
+YYYY-MM-DD, '' = not yet). The card's **Mark** buttons set today's date; Edit changes or
+clears it. All three done = **Settled**. The Net / AJ / Doug tiles show what's received or
+paid and what's still to go; the CSV has the three dates.
+
 - **Same login as the board** (the dashboard is only Doug and AJ).
 - **Records**: Azure Table `settlements` (`SETTLEMENTS_TABLE`) in the archive's account
   (`ARCHIVE_TABLE_URL`, same managed identity). Dev: `SETTLEMENTS_FILE=./settlements.json`.

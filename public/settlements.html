@@ -74,6 +74,15 @@
         <details id="st-stored"><summary>Files already in storage for this venue</summary><div id="st-stored-list"></div></details>
       </fieldset>
 
+      <fieldset class="st-pay">
+        <legend>Payments <span class="muted">(the date each happened; clear a date to undo)</span></legend>
+        <div class="st-grid st-grid3">
+          <label>Money received <input name="received_on" type="date" /></label>
+          <label>AJ paid <input name="aj_paid_on" type="date" /></label>
+          <label>Doug paid <input name="doug_paid_on" type="date" /></label>
+        </div>
+      </fieldset>
+
       <label class="st-wide">Notes <textarea name="notes" rows="3"></textarea></label>
 
       <p class="st-err" id="st-err" role="alert" hidden></p>

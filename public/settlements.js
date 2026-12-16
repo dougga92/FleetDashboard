@@ -62,8 +62,24 @@ if (typeof document !== 'undefined') (() => {
   // ── Board ───────────────────────────────────────────────────────────────────
   const order = (a, b) => (a.period_start || a.created_at).localeCompare(b.period_start || b.created_at) || a.created_at.localeCompare(b.created_at);
   function totals(list) {
-    return list.reduce((t, s) => { const c = calc(s); for (const k of ['raw', 'exp', 'net', 'aj', 'mine']) t[k] += c[k]; return t; }, { raw: 0, exp: 0, net: 0, aj: 0, mine: 0 });
+    return list.reduce((t, s) => {
+      const c = calc(s);
+      for (const k of ['raw', 'exp', 'net', 'aj', 'mine']) t[k] += c[k];
+      if (s.received_on) t.netIn += c.net;
+      if (s.aj_paid_on) t.ajPaid += c.aj;
+      if (s.doug_paid_on) t.dougPaid += c.mine;
+      return t;
+    }, { raw: 0, exp: 0, net: 0, aj: 0, mine: 0, netIn: 0, ajPaid: 0, dougPaid: 0 });
   }
+  // The three payment steps, in order.
+  const STEPS = [
+    { key: 'received_on', label: 'Money received', amt: (c) => c.net },
+    { key: 'aj_paid_on', label: 'AJ paid', amt: (c) => c.aj },
+    { key: 'doug_paid_on', label: 'Doug paid', amt: (c) => c.mine },
+  ];
+  const settled = (s) => STEPS.every(st => s[st.key]);
+  const today = () => new Date().toLocaleDateString('en-CA');   // YYYY-MM-DD, this computer's date
+  const owed = (total, paid, word) => total - paid ? `${usd(paid)} ${word} · <span class="st-owed">${usd(total - paid)} to go</span>` : (total ? `all ${word}` : '');
   function byVenue() {
     const m = new Map();
     for (const s of [...data.settlements].sort(order)) { if (!m.has(s.venue)) m.set(s.venue, []); m.get(s.venue).push(s); }
@@ -72,11 +88,14 @@ if (typeof document !== 'undefined') (() => {
   function render() {
     const t = totals(data.settlements);
     const n = data.settlements.length;
+    const nv = byVenue().length, done = data.settlements.filter(settled).length;
     $('st-summary').innerHTML = [
-      ['Raw', t.raw], ['Expenses', -t.exp], ['Net', t.net], ['AJ total', t.aj],
-    ].map(([l, v]) => `<div class="tile"><div class="tile-label">${l}</div><div class="tile-value">${usd(v)}</div></div>`).join('') +
-      `<div class="tile"><div class="tile-label">Doug total</div><div class="tile-value">${usd(t.mine)}</div>
-       <div class="tile-sub">${n} settlement${n === 1 ? '' : 's'} · ${byVenue().length} venue${byVenue().length === 1 ? '' : 's'}</div></div>`;
+      ['Raw', t.raw, `${n} settlement${n === 1 ? '' : 's'} · ${nv} venue${nv === 1 ? '' : 's'}${n ? ` · ${done} settled` : ''}`],
+      ['Expenses', -t.exp, ''],
+      ['Net', t.net, owed(t.net, t.netIn, 'received')],
+      ['AJ total', t.aj, owed(t.aj, t.ajPaid, 'paid')],
+      ['Doug total', t.mine, owed(t.mine, t.dougPaid, 'paid')],
+    ].map(([l, v, sub]) => `<div class="tile"><div class="tile-label">${l}</div><div class="tile-value">${usd(v)}</div>${sub ? `<div class="tile-sub">${sub}</div>` : ''}</div>`).join('');
 
     const venues = byVenue();
     $('st-venues').innerHTML = venues.length ? venues.map(([venue, list]) => {
@@ -94,7 +113,7 @@ if (typeof document !== 'undefined') (() => {
     const c = calc(s);
     const files = s.attachments || [];
     return `<article class="st-card" data-id="${esc(s.id)}">
-      <div class="st-chead"><div><div class="st-label">${esc(s.label || 'Settlement')}</div><div class="muted">${esc(period(s))}</div></div>
+      <div class="st-chead"><div><div class="st-label">${esc(s.label || 'Settlement')}${settled(s) ? ' <span class="st-settled">Settled</span>' : ''}</div><div class="muted">${esc(period(s))}</div></div>
         <button type="button" class="st-btn st-small" data-edit="${esc(s.id)}">Edit</button></div>
       <table class="st-lines"><tbody>
         <tr><td>Raw total</td><td>${usd(c.raw)}</td></tr>
@@ -103,6 +122,10 @@ if (typeof document !== 'undefined') (() => {
         <tr><td>AJ payout (${pctTxt(c.split)})</td><td>${usd(c.aj)}</td></tr>
         <tr><td>Doug payment (${pctTxt(c.fee)} of AJ's)</td><td>${usd(c.mine)}</td></tr>
       </tbody></table>
+      <div class="st-steps">${STEPS.map(st => s[st.key]
+        ? `<div class="st-step done"><span class="st-tick" aria-hidden="true">✓</span><span>${st.label}</span><span class="muted">${esc(fmtDate(s[st.key]))}</span></div>`
+        : `<div class="st-step"><span class="st-tick" aria-hidden="true"></span><span>${st.label}</span><span class="muted st-due">${usd(st.amt(c))} due</span>
+           <button type="button" class="st-btn st-small" data-mark="${st.key}" data-id="${esc(s.id)}">Mark ${st.key === 'received_on' ? 'received' : 'paid'}</button></div>`).join('')}</div>
       ${files.length ? `<button type="button" class="st-btn st-small st-view" data-viewall="${esc(s.id)}">📎 View attachment${files.length === 1 ? '' : 's'} (${files.length})</button>` : ''}
       ${s.notes ? `<p class="st-notes">${esc(s.notes)}</p>` : ''}
     </article>`;
@@ -134,6 +157,7 @@ if (typeof document !== 'undefined') (() => {
         label: r.querySelector('.st-exp-label').value.trim(), amount: r.querySelector('.st-exp-amt').value.replace(/[$,\s]/g, ''),
       })).filter(e => e.label || e.amount),
       split_pct: f.split_pct.value.trim(), fee_pct: f.fee_pct.value.trim(),
+      received_on: f.received_on.value, aj_paid_on: f.aj_paid_on.value, doug_paid_on: f.doug_paid_on.value,
       attachments: attached, notes: f.notes.value,
     };
   }
@@ -163,6 +187,7 @@ if (typeof document !== 'undefined') (() => {
     f.raw_total.value = s ? s.raw_total.toFixed(2) : '';
     f.split_pct.value = s ? s.split_pct : 50; f.fee_pct.value = s ? s.fee_pct : 12;
     f.notes.value = s ? s.notes : '';
+    for (const st of STEPS) f[st.key].value = s ? s[st.key] || '' : '';
     $('st-exp-rows').innerHTML = '';
     (s && s.expenses.length ? s.expenses.map(e => ({ label: e.label, amount: e.amount.toFixed(2) })) : [{ label: '', amount: '' }]).forEach(expRow);
     attached = s ? [...s.attachments] : [];
@@ -203,9 +228,18 @@ if (typeof document !== 'undefined') (() => {
   }
 
   $('st-add').addEventListener('click', () => openForm(null));
-  $('st-venues').addEventListener('click', (e) => {
+  $('st-venues').addEventListener('click', async (e) => {
     const ed = e.target.closest('[data-edit]');
     if (ed) openForm(data.settlements.find(s => s.id === ed.dataset.edit));
+    // Mark a payment step done today (change or undo the date in Edit).
+    const mk = e.target.closest('[data-mark]');
+    if (mk) {
+      const s = data.settlements.find(x => x.id === mk.dataset.id);
+      if (!s) return;
+      mk.disabled = true;
+      try { await api('PUT', `/settlements/api/settlements/${encodeURIComponent(s.id)}`, { ...s, [mk.dataset.mark]: today() }); await load(); }
+      catch (err) { mk.disabled = false; msg('Not saved: ' + err.message, true); }
+    }
   });
   $('st-exp-add').addEventListener('click', () => { expRow(); preview(); });
   $('st-f').addEventListener('input', preview);
@@ -283,14 +317,14 @@ if (typeof document !== 'undefined') (() => {
   $('st-csv').addEventListener('click', () => {
     const cell = (x) => { const t = x == null ? '' : String(x); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
     const d2 = (c) => (c / 100).toFixed(2);
-    const rows = [['Venue', 'Label', 'Period start', 'Period end', 'Raw total', 'Expenses', 'Expense lines', 'Net', 'AJ split %', 'AJ payout', 'Doug fee %', 'Doug payment', 'Files', 'Notes']];
+    const rows = [['Venue', 'Label', 'Period start', 'Period end', 'Raw total', 'Expenses', 'Expense lines', 'Net', 'AJ split %', 'AJ payout', 'Doug fee %', 'Doug payment', 'Money received', 'AJ paid', 'Doug paid', 'Files', 'Notes']];
     for (const [, list] of byVenue()) for (const s of list) {
       const c = calc(s);
       rows.push([s.venue, s.label, s.period_start, s.period_end, d2(c.raw), d2(c.exp), s.expenses.map(e => `${e.label}: ${e.amount.toFixed(2)}`).join('; '),
-        d2(c.net), c.split, d2(c.aj), c.fee, d2(c.mine), s.attachments.map(a => a.path).join('; '), s.notes]);
+        d2(c.net), c.split, d2(c.aj), c.fee, d2(c.mine), s.received_on || '', s.aj_paid_on || '', s.doug_paid_on || '', s.attachments.map(a => a.path).join('; '), s.notes]);
     }
     const t = totals(data.settlements);
-    rows.push(['TOTAL', '', '', '', d2(t.raw), d2(t.exp), '', d2(t.net), '', d2(t.aj), '', d2(t.mine), '', '']);
+    rows.push(['TOTAL', '', '', '', d2(t.raw), d2(t.exp), '', d2(t.net), '', d2(t.aj), '', d2(t.mine), '', '', '', '', '']);
     const blob = new Blob(['﻿' + rows.map(r => r.map(cell).join(',')).join('\r\n') + '\r\n'], { type: 'text/csv' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);

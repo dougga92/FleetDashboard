@@ -97,6 +97,10 @@ function clean(b, prev) {
     raw_total: money(b.raw_total, 'Raw total'),
     expenses,
     split_pct: pct(b.split_pct, 50, 'AJ split %'), fee_pct: pct(b.fee_pct, 12, 'My fee %'),
+    // Payment steps: the date each happened ('' = not yet).
+    received_on: date(b.received_on, 'Money received date'),
+    aj_paid_on: date(b.aj_paid_on, 'AJ paid date'),
+    doug_paid_on: date(b.doug_paid_on, 'Doug paid date'),
     attachments, notes: str(b.notes, 4000),
     created_at: prev ? prev.created_at : now, updated_at: now,
   };
