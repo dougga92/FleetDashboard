@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="robots" content="noindex" />
+  <title>Settlements · Fotomentum Fleet</title>
+  <link rel="stylesheet" href="/assets/styles.css" />
+  <link rel="stylesheet" href="/assets/settlements.css" />
+</head>
+<body class="st-page">
+  <header class="top">
+    <div class="brand">
+      <span class="brand-mark">📍</span>
+      <span class="brand-name">Fotomentum <span class="brand-sub">Settlements</span></span>
+    </div>
+    <div class="top-right">
+      <span id="st-storage" class="updated"></span>
+      <a class="st-back" href="/">← Fleet board</a>
+    </div>
+  </header>
+
+  <main class="st-wrap">
+    <div class="st-bar">
+      <h1>Settlements &amp; Payouts</h1>
+      <div class="st-actions">
+        <button type="button" class="st-btn st-primary" id="st-add">+ Add settlement</button>
+        <button type="button" class="st-btn" id="st-csv">Export CSV</button>
+        <button type="button" class="st-btn" id="st-print">Print</button>
+      </div>
+    </div>
+    <p class="st-rule">My payment = <b>12% of AJ's half</b> (6% of net). AJ keeps his full 50%; the rest of net is not mine.
+      Guarantees and staffing are expenses, so my fee never rides on them.</p>
+
+    <section class="st-summary" id="st-summary" aria-label="Fleet totals"></section>
+    <p class="st-msg" id="st-msg" role="status" hidden></p>
+    <section id="st-venues" aria-label="Settlements by venue"></section>
+  </main>
+
+  <dialog id="st-form" class="st-dialog" aria-labelledby="st-form-title">
+    <form method="dialog" id="st-f" novalidate>
+      <div class="st-dhead">
+        <h2 id="st-form-title">Add settlement</h2>
+        <button type="button" class="fly-close" data-close aria-label="Close">×</button>
+      </div>
+      <div class="st-grid">
+        <label>Venue <input name="venue" list="st-venue-list" required autocomplete="off" placeholder="Texas" /></label>
+        <datalist id="st-venue-list"></datalist>
+        <label>Label <input name="label" placeholder="1st settlement" autocomplete="off" /></label>
+        <label>Period start <input name="period_start" type="date" /></label>
+        <label>Period end <input name="period_end" type="date" /></label>
+        <label class="st-wide">Raw total (Square ticket revenue) <input name="raw_total" inputmode="decimal" placeholder="0.00" required /></label>
+      </div>
+
+      <fieldset class="st-exp">
+        <legend>Expenses <span class="muted">(dollar amounts off the report, typed as positive numbers)</span></legend>
+        <div id="st-exp-rows"></div>
+        <button type="button" class="st-btn st-small" id="st-exp-add">+ Add expense</button>
+      </fieldset>
+
+      <div class="st-grid">
+        <label>AJ split % <input name="split_pct" inputmode="decimal" /></label>
+        <label>My fee % of AJ's half <input name="fee_pct" inputmode="decimal" /></label>
+      </div>
+
+      <div class="st-preview" id="st-preview" aria-live="polite"></div>
+
+      <fieldset class="st-files">
+        <legend>Files <span class="muted">(evidence only, never read)</span></legend>
+        <div id="st-attached" class="st-thumbs"></div>
+        <label class="st-btn st-small st-upload">Upload files… <input type="file" id="st-upload" multiple hidden /></label>
+        <span id="st-up-status" class="muted"></span>
+        <details id="st-stored"><summary>Files already in storage for this venue</summary><div id="st-stored-list"></div></details>
+      </fieldset>
+
+      <label class="st-wide">Notes <textarea name="notes" rows="3"></textarea></label>
+
+      <p class="st-err" id="st-err" role="alert" hidden></p>
+      <div class="st-dfoot">
+        <button type="button" class="st-btn st-danger" id="st-delete" hidden>Delete</button>
+        <span class="st-spacer"></span>
+        <button type="button" class="st-btn" data-close>Cancel</button>
+        <button type="submit" class="st-btn st-primary" id="st-save">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="st-lightbox" class="st-lightbox" aria-label="File">
+    <button type="button" class="fly-close" data-close aria-label="Close">×</button>
+    <img id="st-lightbox-img" alt="" />
+  </dialog>
+
+  <script src="/assets/settlements.js"></script>
+</body>
+</html>

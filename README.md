@@ -263,6 +263,40 @@ stops sending and shows `· no change`, usually because the venue was already on
 State is in memory, so a dashboard restart forgets pending updates.
 Rollout: update one venue → check it → update the rest.
 
+## Settlements & Payouts (owner-only)
+
+`/settlements/` (rail: **Money → Settlements**) records each venue's event settlements,
+typed in by hand from the venue's Square report, with the report screenshots or
+spreadsheets attached as evidence (never parsed). The page works out the payouts in
+whole cents, half-up at each step; nothing derived is stored:
+
+```
+net        = raw_total − sum(expenses)
+aj_payout  = net × split_pct      (default 50%)
+my_payment = aj_payout × fee_pct  (default 12%)  → 6% of net
+```
+
+AJ keeps his full split; my payment is only fee_pct of AJ's half. A guarantee or
+staffing paid to AJ is an **expense line**, so the fee never rides on it. Expenses are
+dollar amounts as typed (a label may carry its % for reference). Split and fee can be
+changed per settlement. Fleet strip: Raw, Expenses, Net, AJ total, **My total**; one
+section per venue with a subtotal; Export CSV and Print.
+
+- **Own password**, separate from the board's (which may be shared):
+  `SETTLEMENTS_PASSWORD` (+ optional `SETTLEMENTS_USER`, default `owner`). Unset =
+  the page is off (503), unless the board is open too (dev).
+- **Records**: Azure Table `settlements` (`SETTLEMENTS_TABLE`) in the archive's account
+  (`ARCHIVE_TABLE_URL`, same managed identity). Dev: `SETTLEMENTS_FILE=./settlements.json`.
+- **Files**: blob container `eventphotostorage/settlements` (`SETTLEMENTS_BLOB_URL`),
+  `<venue>/<file>` (venue = short name, e.g. `texas`). Signed with
+  `SETTLEMENTS_BLOB_SAS` (container SAS: read, write, list) if set, else the managed
+  identity (Storage Blob Data Contributor on the container). Dev:
+  `SETTLEMENTS_BLOB_DIR=./settlement-files`. Uploads never overwrite (name taken →
+  `name (2).png`); removing a file from a settlement or deleting a settlement leaves
+  the file in storage. Only images and PDFs open inline; anything else downloads.
+- Changes need the `x-settlements: 1` header (blocks cross-site posts).
+- **No figures in this repo** (it's public): settlements go in through the page.
+
 ## Endpoints
 
 | Method | Path | Who | Purpose |
@@ -274,6 +308,7 @@ Rollout: update one venue → check it → update the rest.
 | GET  | `/` | board | the live status board (behind Basic auth) |
 | POST / DELETE | `/api/update/:venueKey` | board | issue / cancel a remote update (JSON body; behind Basic auth) |
 | POST | `/api/alerts/test` | board | send a test text to `ALERT_TO` (behind Basic auth) |
+| GET/POST/PUT/DELETE | `/settlements/…` | owner | Settlements page + API (own password, see above) |
 | GET  | `/healthz` | — | health check |
 
 ## Run locally

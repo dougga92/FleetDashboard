@@ -10,6 +10,7 @@
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const APP_VERSION = require('./package.json').version;
 const notifier = require('./notifier');   // texts on-call for critical alerts + dark venues
 const updater = require('./updater');           // remote "update now" over the heartbeat reply
@@ -20,6 +21,7 @@ const archive = require('./archive');           // every night saved for good (A
 const lastSeen = require('./lastSeen');         // each venue's latest heartbeat, kept across restarts
 const watch = require('./watch');               // missing (stolen/lost) venue laptops: sightings + IPs
 const saleHours = require('./saleHours');       // which hour of the night each sale happened (busiest hours)
+const settlements = require('./settlements');   // owner-only Settlements & Payouts (records + files)
 
 const app = express();
 app.set('trust proxy', true);
@@ -398,6 +400,64 @@ app.get('/api/rustdesk', dashAuth, (_req, res) => {
   try { res.json(JSON.parse(fs.readFileSync(RUSTDESK_FILE, 'utf8'))); }
   catch { res.json([]); }
 });
+// ── Settlements & Payouts (owner-only: its own password, not the board's) ────
+// The board password may be shared (venue staff, AJ); settlements are Doug's money.
+// SETTLEMENTS_PASSWORD unset = page off (open only in dev, when the board is open too).
+// Its own path (/settlements/) and realm, so the browser keeps the two logins apart.
+const OWNER_USER = process.env.SETTLEMENTS_USER || 'owner';
+const OWNER_PASS = process.env.SETTLEMENTS_PASSWORD || '';
+const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+function ownerAuth(req, res, next) {
+  res.set({ 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex' });
+  if (!OWNER_PASS) {
+    if (!DASH_PASS) return next();
+    return res.status(503).send('Settlements are off: set the SETTLEMENTS_PASSWORD app setting.');
+  }
+  const [, b64] = (req.get('authorization') || '').split(' ');
+  const raw = Buffer.from(b64 || '', 'base64').toString();
+  const i = raw.indexOf(':');
+  if (i > 0 && same(raw.slice(0, i), OWNER_USER) && same(raw.slice(i + 1), OWNER_PASS)) return next();
+  res.set('WWW-Authenticate', 'Basic realm="Fotomentum Settlements"').status(401).send('Authentication required.');
+}
+// Changes need this header: a cross-site form or image can't send it (no CSRF).
+const ownerWrite = (req, res, next) => req.get('x-settlements') === '1' ? next() : res.status(403).json({ ok: false, error: 'missing x-settlements header' });
+const fail = (res, e, code = 400) => { settlements.setError(e.message); res.status(code).json({ ok: false, error: e.message }); };
+
+app.get('/settlements', (req, res, next) => (req.originalUrl.split('?')[0] === '/settlements' ? res.redirect(301, '/settlements/') : next()));
+app.get('/settlements/', ownerAuth, (_req, res) => res.sendFile(path.join(__dirname, 'public', 'settlements.html')));
+app.get('/settlements/api/list', ownerAuth, async (_req, res) => {
+  try {
+    const names = new Set([...fleet.values()].map(v => String(v.venue || '').split(' - ')[0].trim()).filter(Boolean));
+    res.json({ ok: true, settlements: await settlements.list(), venues: [...names].sort(), storage: settlements.status() });
+  } catch (e) { fail(res, e, 502); }
+});
+app.post('/settlements/api/settlements', ownerAuth, ownerWrite, async (req, res) => {
+  try { res.json({ ok: true, settlement: await settlements.create(req.body) }); } catch (e) { fail(res, e); }
+});
+app.put('/settlements/api/settlements/:id', ownerAuth, ownerWrite, async (req, res) => {
+  try {
+    const r = await settlements.update(req.params.id, req.body);
+    r ? res.json({ ok: true, settlement: r }) : res.status(404).json({ ok: false, error: 'not found' });
+  } catch (e) { fail(res, e); }
+});
+app.delete('/settlements/api/settlements/:id', ownerAuth, ownerWrite, async (req, res) => {
+  try { res.json({ ok: await settlements.remove(req.params.id) }); } catch (e) { fail(res, e, 502); }
+});
+// Upload one file: raw body, ?venue=&name=, Content-Type = the file's type.
+app.post('/settlements/api/upload', ownerAuth, ownerWrite, express.raw({ type: () => true, limit: settlements.MAX_UPLOAD }), async (req, res) => {
+  try {
+    if (!Buffer.isBuffer(req.body) || !req.body.length) throw new Error('empty file');
+    res.json({ ok: true, file: await settlements.upload(req.query.venue, req.query.name, req.body, String(req.get('content-type') || '').split(';')[0].trim()) });
+  } catch (e) { fail(res, e, /storage|ECONN|fetch failed|token|credential/i.test(e.message) ? 502 : 400); }
+});
+app.get('/settlements/api/files', ownerAuth, async (req, res) => {
+  try { res.json({ ok: true, files: await settlements.files(req.query.venue) }); } catch (e) { fail(res, e, 502); }
+});
+app.get('/settlements/api/file', ownerAuth, async (req, res) => {
+  try { await settlements.send(String(req.query.path || ''), res, req.query.download === '1'); }
+  catch (e) { settlements.setError(e.message); if (!res.headersSent) res.status(502).send('storage error: ' + e.message); }
+});
+
 app.use('/assets', express.static(path.join(__dirname, 'public')));
 app.get('/healthz', (_req, res) => res.json({ ok: true, venues: fleet.size }));
 

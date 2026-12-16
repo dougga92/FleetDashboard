@@ -1,0 +1,282 @@
+// Settlements & Payouts page (/settlements/, owner-only).
+//
+// PAYOUT MATH (exact, in whole cents, half-up at each step):
+//   net        = raw_total − sum(expenses)
+//   aj_payout  = net × split_pct   (default 50%)
+//   my_payment = aj_payout × fee_pct (default 12%)  → 6% of net
+// AJ keeps his full split; my payment is only fee_pct of AJ's half. Guarantees and
+// staffing paid to AJ are expense lines, so the fee never rides on them.
+// Nothing derived is stored: it's worked out here every time from the typed figures.
+
+const cents = (x) => Math.round((Number(x) || 0) * 100);
+// cents × percent (up to 2 decimals), rounded half-up (away from zero) to a cent.
+function pctOf(c, pct) {
+  const p = Math.round(Number(pct) * 100);
+  const n = c * p;
+  return Math.sign(n) * Math.floor((Math.abs(n) + 5000) / 10000);
+}
+function calc(s) {
+  const raw = cents(s.raw_total);
+  const exp = (s.expenses || []).reduce((t, e) => t + cents(e.amount), 0);
+  const net = raw - exp;
+  const split = s.split_pct === '' || s.split_pct == null ? 50 : Number(s.split_pct);
+  const fee = s.fee_pct === '' || s.fee_pct == null ? 12 : Number(s.fee_pct);
+  const aj = pctOf(net, split);
+  const mine = pctOf(aj, fee);
+  return { raw, exp, net, aj, mine, split, fee };   // money in cents
+}
+if (typeof module !== 'undefined') module.exports = { calc, pctOf };
+
+if (typeof document !== 'undefined') (() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const usd = (c) => (c < 0 ? '−$' : '$') + (Math.abs(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const pctTxt = (p) => `${Number(p).toLocaleString('en-US', { maximumFractionDigits: 2 })}%`;
+  const fmtDate = (d) => d ? new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }) : '';
+  const period = (s) => s.period_start || s.period_end ? `${fmtDate(s.period_start) || '…'} – ${fmtDate(s.period_end) || '…'}` : '';
+  const fileUrl = (p, dl) => `/settlements/api/file?path=${encodeURIComponent(p)}${dl ? '&download=1' : ''}`;
+  const isImg = (f) => /^image\/(png|jpeg|gif|webp)$/.test(f.type) || /\.(png|jpe?g|gif|webp)$/i.test(f.path);
+  const H = { 'x-settlements': '1' };
+
+  let data = { settlements: [], venues: [] };
+  let editing = null;          // settlement being edited (null = new)
+  let attached = [];           // the form's attachments
+
+  async function api(method, url, body, headers = {}) {
+    const r = await fetch(url, { method, headers: { Accept: 'application/json', ...H, ...headers, ...(body && !(body instanceof Blob) ? { 'Content-Type': 'application/json' } : {}) },
+      body: body instanceof Blob ? body : body ? JSON.stringify(body) : undefined });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.ok === false) throw new Error(j.error || `HTTP ${r.status}`);
+    return j;
+  }
+  const msg = (t, bad) => { const m = $('st-msg'); m.hidden = !t; m.textContent = t || ''; m.classList.toggle('bad', !!bad); };
+
+  async function load() {
+    try {
+      data = await api('GET', '/settlements/api/list');
+      $('st-storage').textContent = `Saved in ${data.storage.records} · files via ${data.storage.files}`;
+      msg('');
+    } catch (e) { msg('Could not load settlements: ' + e.message, true); }
+    render();
+  }
+
+  // ── Board ───────────────────────────────────────────────────────────────────
+  const order = (a, b) => (a.period_start || a.created_at).localeCompare(b.period_start || b.created_at) || a.created_at.localeCompare(b.created_at);
+  function totals(list) {
+    return list.reduce((t, s) => { const c = calc(s); for (const k of ['raw', 'exp', 'net', 'aj', 'mine']) t[k] += c[k]; return t; }, { raw: 0, exp: 0, net: 0, aj: 0, mine: 0 });
+  }
+  function byVenue() {
+    const m = new Map();
+    for (const s of [...data.settlements].sort(order)) { if (!m.has(s.venue)) m.set(s.venue, []); m.get(s.venue).push(s); }
+    return [...m].sort((a, b) => a[0].localeCompare(b[0]));
+  }
+  function render() {
+    const t = totals(data.settlements);
+    const n = data.settlements.length;
+    $('st-summary').innerHTML = [
+      ['Raw', t.raw], ['Expenses', -t.exp], ['Net', t.net], ['AJ total', t.aj],
+    ].map(([l, v]) => `<div class="tile"><div class="tile-label">${l}</div><div class="tile-value">${usd(v)}</div></div>`).join('') +
+      `<div class="tile st-mine"><div class="tile-label">My total</div><div class="tile-value ok">${usd(t.mine)}</div>
+       <div class="tile-sub">${n} settlement${n === 1 ? '' : 's'} · ${byVenue().length} venue${byVenue().length === 1 ? '' : 's'}</div></div>`;
+
+    const venues = byVenue();
+    $('st-venues').innerHTML = venues.length ? venues.map(([venue, list]) => {
+      const vt = totals(list);
+      return `<section class="st-venue">
+        <div class="st-vhead"><h2>${esc(venue)}</h2>
+          <div class="st-vsum">Net ${usd(vt.net)} · AJ ${usd(vt.aj)} · <b>Mine ${usd(vt.mine)}</b></div></div>
+        <div class="st-cards">${list.map(card).join('')}</div>
+        ${list.length > 1 ? `<div class="st-vtotal"><span>${esc(venue)} subtotal (${list.length})</span>
+          <span>Raw ${usd(vt.raw)}</span><span>Expenses ${usd(-vt.exp)}</span><span>Net ${usd(vt.net)}</span><span>AJ ${usd(vt.aj)}</span><b>Mine ${usd(vt.mine)}</b></div>` : ''}
+      </section>`;
+    }).join('') : '<p class="st-empty">No settlements yet. <b>+ Add settlement</b> to record the first one.</p>';
+  }
+  function card(s) {
+    const c = calc(s);
+    const files = s.attachments || [];
+    return `<article class="st-card" data-id="${esc(s.id)}">
+      <div class="st-chead"><div><div class="st-label">${esc(s.label || 'Settlement')}</div><div class="muted">${esc(period(s))}</div></div>
+        <button type="button" class="st-btn st-small" data-edit="${esc(s.id)}">Edit</button></div>
+      <table class="st-lines"><tbody>
+        <tr><td>Raw total</td><td>${usd(c.raw)}</td></tr>
+        ${(s.expenses || []).map(e => `<tr class="st-exp-line"><td>Less: ${esc(e.label)}</td><td>${usd(-cents(e.amount))}</td></tr>`).join('')}
+        <tr class="st-net"><td>Net</td><td>${usd(c.net)}</td></tr>
+        <tr><td>AJ payout (${pctTxt(c.split)})</td><td>${usd(c.aj)}</td></tr>
+        <tr class="st-my"><td>My payment (${pctTxt(c.fee)} of AJ's)</td><td>${usd(c.mine)}</td></tr>
+      </tbody></table>
+      ${files.length ? `<div class="st-thumbs">${files.map(thumb).join('')}</div>` : ''}
+      ${s.notes ? `<p class="st-notes">${esc(s.notes)}</p>` : ''}
+    </article>`;
+  }
+  function thumb(f, i, _a, removable) {
+    const body = isImg(f)
+      ? `<button type="button" class="st-thumb" data-view="${esc(f.path)}" title="${esc(f.name)}"><img src="${fileUrl(f.path)}" alt="${esc(f.name)}" loading="lazy" /></button>`
+      : `<a class="st-thumb st-doc" href="${fileUrl(f.path, true)}" title="Download ${esc(f.name)}"><span>⬇</span><small>${esc(f.name)}</small></a>`;
+    return `<span class="st-tw">${body}${removable ? `<button type="button" class="st-unlink" data-unlink="${i}" aria-label="Remove ${esc(f.name)}">×</button>` : ''}</span>`;
+  }
+
+  // ── Form ────────────────────────────────────────────────────────────────────
+  const F = () => $('st-f').elements;
+  function expRow(e = { label: '', amount: '' }) {
+    const d = document.createElement('div');
+    d.className = 'st-exp-row';
+    d.innerHTML = `<input class="st-exp-label" placeholder="Label (e.g. Taxes 8.25%)" value="${esc(e.label)}" />
+      <input class="st-exp-amt" inputmode="decimal" placeholder="0.00" value="${esc(e.amount)}" />
+      <button type="button" class="st-unlink" data-rmexp aria-label="Remove expense">×</button>`;
+    $('st-exp-rows').append(d);
+  }
+  function readForm() {
+    const f = F();
+    return {
+      venue: f.venue.value.trim(), label: f.label.value.trim(),
+      period_start: f.period_start.value, period_end: f.period_end.value,
+      raw_total: f.raw_total.value.replace(/[$,\s]/g, ''),
+      expenses: [...document.querySelectorAll('.st-exp-row')].map(r => ({
+        label: r.querySelector('.st-exp-label').value.trim(), amount: r.querySelector('.st-exp-amt').value.replace(/[$,\s]/g, ''),
+      })).filter(e => e.label || e.amount),
+      split_pct: f.split_pct.value.trim(), fee_pct: f.fee_pct.value.trim(),
+      attachments: attached, notes: f.notes.value,
+    };
+  }
+  function preview() {
+    const s = readForm();
+    const bad = [s.raw_total, ...s.expenses.map(e => e.amount)].some(x => x !== '' && !Number.isFinite(Number(x)));
+    if (bad) { $('st-preview').innerHTML = '<span class="st-err-inline">Amounts must be numbers.</span>'; return; }
+    const c = calc(s);
+    $('st-preview').innerHTML = `<span>Raw <b>${usd(c.raw)}</b></span><span>− Expenses <b>${usd(c.exp)}</b></span>
+      <span>= Net <b>${usd(c.net)}</b></span><span>AJ ${pctTxt(c.split)} <b>${usd(c.aj)}</b></span>
+      <span class="st-my">My ${pctTxt(c.fee)} of AJ's <b>${usd(c.mine)}</b></span>`;
+  }
+  function renderAttached() {
+    $('st-attached').innerHTML = attached.length ? attached.map((f, i) => thumb(f, i, null, true)).join('') : '<span class="muted">No files attached.</span>';
+  }
+  function openForm(s) {
+    editing = s || null;
+    const f = F();
+    $('st-f').reset();
+    $('st-form-title').textContent = s ? 'Edit settlement' : 'Add settlement';
+    $('st-delete').hidden = !s;
+    $('st-err').hidden = true;
+    $('st-up-status').textContent = '';
+    $('st-venue-list').innerHTML = [...new Set([...data.venues, ...data.settlements.map(x => x.venue)])].sort().map(v => `<option value="${esc(v)}">`).join('');
+    f.venue.value = s ? s.venue : ''; f.label.value = s ? s.label : '';
+    f.period_start.value = s ? s.period_start : ''; f.period_end.value = s ? s.period_end : '';
+    f.raw_total.value = s ? s.raw_total.toFixed(2) : '';
+    f.split_pct.value = s ? s.split_pct : 50; f.fee_pct.value = s ? s.fee_pct : 12;
+    f.notes.value = s ? s.notes : '';
+    $('st-exp-rows').innerHTML = '';
+    (s && s.expenses.length ? s.expenses.map(e => ({ label: e.label, amount: e.amount.toFixed(2) })) : [{ label: '', amount: '' }]).forEach(expRow);
+    attached = s ? [...s.attachments] : [];
+    renderAttached();
+    $('st-stored').open = false;
+    preview();
+    $('st-form').showModal();
+  }
+  async function loadStored() {
+    const venue = F().venue.value.trim(), box = $('st-stored-list');
+    if (!venue) { box.innerHTML = '<p class="muted">Pick a venue first.</p>'; return; }
+    box.innerHTML = '<p class="muted">Loading…</p>';
+    try {
+      const { files } = await api('GET', `/settlements/api/files?venue=${encodeURIComponent(venue)}`);
+      const have = new Set(attached.map(a => a.path));
+      box.innerHTML = files.length ? files.map((f, i) => `<label class="st-pick"><input type="checkbox" data-pick="${i}" ${have.has(f.path) ? 'checked' : ''} /> ${esc(f.path)} <span class="muted">${Math.round(f.size / 1024)} KB</span></label>`).join('')
+        : '<p class="muted">No files in this venue\'s folder yet.</p>';
+      box.onchange = (e) => {
+        const f = files[Number(e.target.dataset.pick)];
+        if (!f) return;
+        attached = e.target.checked ? attached.concat(attached.some(a => a.path === f.path) ? [] : [f]) : attached.filter(a => a.path !== f.path);
+        renderAttached();
+      };
+    } catch (e) { box.innerHTML = `<p class="st-err-inline">Could not list files: ${esc(e.message)}</p>`; }
+  }
+  async function uploadFiles(list) {
+    const venue = F().venue.value.trim();
+    if (!venue) { $('st-up-status').textContent = 'Pick a venue first (files go in its folder).'; return; }
+    for (const file of list) {
+      $('st-up-status').textContent = `Uploading ${file.name}…`;
+      try {
+        const { file: f } = await api('POST', `/settlements/api/upload?venue=${encodeURIComponent(venue)}&name=${encodeURIComponent(file.name)}`, file, { 'Content-Type': file.type || 'application/octet-stream' });
+        attached.push(f);
+        renderAttached();
+      } catch (e) { $('st-up-status').textContent = `${file.name}: ${e.message}`; return; }
+    }
+    $('st-up-status').textContent = `Uploaded ${list.length} file${list.length === 1 ? '' : 's'}. Save to keep them on this settlement.`;
+  }
+
+  $('st-add').addEventListener('click', () => openForm(null));
+  $('st-venues').addEventListener('click', (e) => {
+    const ed = e.target.closest('[data-edit]');
+    if (ed) openForm(data.settlements.find(s => s.id === ed.dataset.edit));
+  });
+  $('st-exp-add').addEventListener('click', () => { expRow(); preview(); });
+  $('st-f').addEventListener('input', preview);
+  $('st-f').addEventListener('click', (e) => {
+    if (e.target.closest('[data-rmexp]')) { e.target.closest('.st-exp-row').remove(); preview(); }
+    const un = e.target.closest('[data-unlink]');
+    if (un) { attached.splice(Number(un.dataset.unlink), 1); renderAttached(); if ($('st-stored').open) loadStored(); }
+  });
+  $('st-stored').addEventListener('toggle', () => { if ($('st-stored').open) loadStored(); });
+  $('st-upload').addEventListener('change', (e) => { uploadFiles([...e.target.files]); e.target.value = ''; });
+  document.querySelectorAll('dialog [data-close]').forEach(b => b.addEventListener('click', () => b.closest('dialog').close()));
+  $('st-f').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const s = readForm();
+    const err = !s.venue ? 'Venue is required.' : s.raw_total === '' || !Number.isFinite(Number(s.raw_total)) ? 'Raw total must be a dollar amount.'
+      : s.expenses.some(x => x.amount === '' || !Number.isFinite(Number(x.amount))) ? 'Every expense needs a dollar amount.' : '';
+    if (err) { $('st-err').textContent = err; $('st-err').hidden = false; return; }
+    $('st-save').disabled = true;
+    try {
+      await (editing ? api('PUT', `/settlements/api/settlements/${encodeURIComponent(editing.id)}`, s) : api('POST', '/settlements/api/settlements', s));
+      $('st-form').close();
+      await load();
+    } catch (e2) { $('st-err').textContent = 'Not saved: ' + e2.message; $('st-err').hidden = false; }
+    finally { $('st-save').disabled = false; }
+  });
+  $('st-delete').addEventListener('click', async () => {
+    if (!editing) return;
+    const btn = $('st-delete');
+    if (btn.dataset.armed !== '1') {   // two-step delete (no browser confirm() dialog)
+      btn.dataset.armed = '1'; btn.textContent = 'Click again to delete';
+      setTimeout(() => { btn.dataset.armed = ''; btn.textContent = 'Delete'; }, 4000);
+      return;
+    }
+    btn.dataset.armed = ''; btn.textContent = 'Delete';
+    try {
+      await api('DELETE', `/settlements/api/settlements/${encodeURIComponent(editing.id)}`);
+      $('st-form').close();
+      await load();
+    } catch (e) { $('st-err').textContent = 'Not deleted: ' + e.message; $('st-err').hidden = false; }
+  });
+
+  // Lightbox
+  document.addEventListener('click', (e) => {
+    const v = e.target.closest('[data-view]');
+    if (!v) return;
+    $('st-lightbox-img').src = fileUrl(v.dataset.view);
+    $('st-lightbox').showModal();
+  });
+  $('st-lightbox').addEventListener('click', (e) => { if (e.target.id === 'st-lightbox') e.target.close(); });
+
+  // CSV + print
+  $('st-csv').addEventListener('click', () => {
+    const cell = (x) => { const t = x == null ? '' : String(x); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+    const d2 = (c) => (c / 100).toFixed(2);
+    const rows = [['Venue', 'Label', 'Period start', 'Period end', 'Raw total', 'Expenses', 'Expense lines', 'Net', 'AJ split %', 'AJ payout', 'My fee %', 'My payment', 'Files', 'Notes']];
+    for (const [, list] of byVenue()) for (const s of list) {
+      const c = calc(s);
+      rows.push([s.venue, s.label, s.period_start, s.period_end, d2(c.raw), d2(c.exp), s.expenses.map(e => `${e.label}: ${e.amount.toFixed(2)}`).join('; '),
+        d2(c.net), c.split, d2(c.aj), c.fee, d2(c.mine), s.attachments.map(a => a.path).join('; '), s.notes]);
+    }
+    const t = totals(data.settlements);
+    rows.push(['TOTAL', '', '', '', d2(t.raw), d2(t.exp), '', d2(t.net), '', d2(t.aj), '', d2(t.mine), '', '']);
+    const blob = new Blob(['﻿' + rows.map(r => r.map(cell).join(',')).join('\r\n') + '\r\n'], { type: 'text/csv' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `settlements-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  $('st-print').addEventListener('click', () => window.print());
+
+  load();
+})();

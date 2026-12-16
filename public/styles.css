@@ -516,6 +516,7 @@ button.vr-c:hover, button.vr-c:focus-visible { outline: 2px solid var(--text); o
 .fly-launch { width: 100%; font: inherit; text-align: left; display: grid; grid-template-columns: 30px minmax(0, 1fr) 16px; align-items: center; gap: 11px;
   padding: 8px 10px; border-radius: 11px; cursor: pointer; background: var(--surface); border: 1px solid var(--border); color: var(--text); font-size: 0.9rem;
   transition: border-color .2s, background .2s, transform .15s; }
+a.fly-launch { text-decoration: none; color: var(--text); box-sizing: border-box; }
 .fly-launch:hover { border-color: var(--border-strong); transform: translateX(2px); }
 .fly-launch:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 body.vr-open .fly-launch { background: rgba(57,135,229,.14); border-color: rgba(57,135,229,.6); }
