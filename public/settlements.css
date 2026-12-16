@@ -30,7 +30,16 @@
 
 /* Venue sections */
 .st-venue { margin-bottom: 28px; }
-.st-vhead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; border-bottom: 1px solid var(--border); padding-bottom: 8px; margin-bottom: 12px; }
+.st-vhead { display: flex; align-items: baseline; gap: 6px 12px; flex-wrap: wrap; border-bottom: 1px solid var(--border); padding-bottom: 8px; cursor: pointer; list-style: none; user-select: none; }
+.st-vhead::-webkit-details-marker { display: none; }
+.st-vhead::before { content: '▸'; color: var(--muted); transition: transform .15s; display: inline-block; width: 1em; font-size: 1.1rem; }
+.st-venue[open] > .st-vhead { margin-bottom: 12px; }
+.st-venue[open] > .st-vhead::before { transform: rotate(90deg); }
+.st-vhead:focus-visible { outline: 2px solid var(--accent, #4a9eff); outline-offset: 2px; border-radius: 4px; }
+.st-vcount { font-size: .85rem; }
+.st-vsum { margin-left: auto; }
+.st-vempty { margin: 0 0 0 1.5em; }
+.st-venue:not([open]) { margin-bottom: 14px; }
 .st-vhead h2 { margin: 0; font-size: 1.2rem; }
 .st-vsum { color: var(--muted); font-variant-numeric: tabular-nums; font-size: .9rem; }
 .st-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }

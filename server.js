@@ -413,7 +413,10 @@ app.get('/settlements', (req, res, next) => (req.originalUrl.split('?')[0] === '
 app.get('/settlements/', ownerAuth, (_req, res) => res.sendFile(path.join(__dirname, 'public', 'settlements.html')));
 app.get('/settlements/api/list', ownerAuth, async (_req, res) => {
   try {
-    const names = new Set([...fleet.values()].map(v => String(v.venue || '').split(' - ')[0].trim()).filter(Boolean));
+    // Every fleet venue gets a row (zero until it has a settlement), except AJ's own
+    // (TOTALS_EXCLUDE, e.g. Waltz Photo) and the test laptop.
+    const names = new Set([...fleet.values()].filter(v => inTotals(v) && !/^doug test/i.test(String(v.venue || '').trim()))
+      .map(v => String(v.venue || '').split(' - ')[0].trim()).filter(Boolean));
     res.json({ ok: true, settlements: await settlements.list(), venues: [...names].sort(), storage: settlements.status() });
   } catch (e) { fail(res, e, 502); }
 });

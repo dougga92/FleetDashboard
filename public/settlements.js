@@ -80,15 +80,25 @@ if (typeof document !== 'undefined') (() => {
   const settled = (s) => STEPS.every(st => s[st.key]);
   const today = () => new Date().toLocaleDateString('en-CA');   // YYYY-MM-DD, this computer's date
   const owed = (total, paid, word) => total - paid ? `${usd(paid)} ${word} · <span class="st-owed">${usd(total - paid)} to go</span>` : (total ? `all ${word}` : '');
+  // Every venue: the fleet's (zero until it has a settlement) plus any typed on a settlement.
   function byVenue() {
     const m = new Map();
-    for (const s of [...data.settlements].sort(order)) { if (!m.has(s.venue)) m.set(s.venue, []); m.get(s.venue).push(s); }
-    return [...m].sort((a, b) => a[0].localeCompare(b[0]));
+    for (const v of data.venues) m.set(v.toLowerCase(), [v, []]);
+    for (const s of [...data.settlements].sort(order)) {
+      const k = s.venue.toLowerCase();
+      if (!m.has(k) || !m.get(k)[1].length) m.set(k, [s.venue, m.get(k)?.[1] || []]);
+      m.get(k)[1].push(s);
+    }
+    return [...m.values()].sort((a, b) => a[0].localeCompare(b[0]));
   }
+  // Which venues are open, per browser. New venues start open if they have settlements.
+  const OPEN_KEY = 'settlements.open';
+  const openState = () => { try { return JSON.parse(localStorage.getItem(OPEN_KEY)) || {}; } catch { return {}; } };
+  const isOpen = (venue, n) => { const o = openState()[venue.toLowerCase()]; return o === undefined ? n > 0 : o; };
   function render() {
     const t = totals(data.settlements);
     const n = data.settlements.length;
-    const nv = byVenue().length, done = data.settlements.filter(settled).length;
+    const nv = new Set(data.settlements.map(x => x.venue.toLowerCase())).size, done = data.settlements.filter(settled).length;
     $('st-summary').innerHTML = [
       ['Raw', t.raw, `${n} settlement${n === 1 ? '' : 's'} · ${nv} venue${nv === 1 ? '' : 's'}${n ? ` · ${done} settled` : ''}`],
       ['Expenses', -t.exp, ''],
@@ -100,15 +110,26 @@ if (typeof document !== 'undefined') (() => {
     const venues = byVenue();
     $('st-venues').innerHTML = venues.length ? venues.map(([venue, list]) => {
       const vt = totals(list);
-      return `<section class="st-venue">
-        <div class="st-vhead"><h2>${esc(venue)}</h2>
-          <div class="st-vsum">Net ${usd(vt.net)} · AJ ${usd(vt.aj)} · Doug ${usd(vt.mine)}</div></div>
-        <div class="st-cards">${list.map(card).join('')}</div>
+      return `<details class="st-venue" data-venue="${esc(venue.toLowerCase())}"${isOpen(venue, list.length) ? ' open' : ''}>
+        <summary class="st-vhead"><h2>${esc(venue)}</h2>
+          <span class="muted st-vcount">${list.length ? `${list.length} settlement${list.length === 1 ? '' : 's'}` : 'No settlements yet'}</span>
+          <div class="st-vsum">Net ${usd(vt.net)} · AJ ${usd(vt.aj)} · Doug ${usd(vt.mine)}</div></summary>
+        ${list.length ? `<div class="st-cards">${list.map(card).join('')}</div>` : '<p class="muted st-vempty">Nothing recorded for this venue yet.</p>'}
         ${list.length > 1 ? `<div class="st-vtotal"><span>${esc(venue)} subtotal (${list.length})</span>
           <span>Raw ${usd(vt.raw)}</span><span>Expenses ${usd(-vt.exp)}</span><span>Net ${usd(vt.net)}</span><span>AJ ${usd(vt.aj)}</span><span>Doug ${usd(vt.mine)}</span></div>` : ''}
-      </section>`;
+      </details>`;
     }).join('') : '<p class="st-empty">No settlements yet. <b>+ Add settlement</b> to record the first one.</p>';
   }
+  // Remember each venue's open/closed state (toggle doesn't bubble: listen in capture).
+  $('st-venues').addEventListener('toggle', (e) => {
+    const d = e.target; if (!d.matches?.('details.st-venue') || printing) return;
+    const o = openState(); o[d.dataset.venue] = d.open;
+    try { localStorage.setItem(OPEN_KEY, JSON.stringify(o)); } catch {}
+  }, true);
+  // Print everything, then put the page back the way it was.
+  let printing = null;
+  addEventListener('beforeprint', () => { printing = [...document.querySelectorAll('details.st-venue')].map(d => [d, d.open]); printing.forEach(([d]) => { d.open = true; }); });
+  addEventListener('afterprint', () => { (printing || []).forEach(([d, o]) => { d.open = o; }); setTimeout(() => { printing = null; }); });
   function card(s) {
     const c = calc(s);
     const files = s.attachments || [];
