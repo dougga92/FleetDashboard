@@ -91,10 +91,10 @@ if (typeof document !== 'undefined') (() => {
     }
     return [...m.values()].sort((a, b) => a[0].localeCompare(b[0]));
   }
-  // Which venues are open, per browser. New venues start open if they have settlements.
+  // Which venues are open, per browser. Venues start collapsed.
   const OPEN_KEY = 'settlements.open';
   const openState = () => { try { return JSON.parse(localStorage.getItem(OPEN_KEY)) || {}; } catch { return {}; } };
-  const isOpen = (venue, n) => { const o = openState()[venue.toLowerCase()]; return o === undefined ? n > 0 : o; };
+  const isOpen = (venue) => openState()[venue.toLowerCase()] === true;
   function render() {
     const t = totals(data.settlements);
     const n = data.settlements.length;
@@ -110,7 +110,7 @@ if (typeof document !== 'undefined') (() => {
     const venues = byVenue();
     $('st-venues').innerHTML = venues.length ? venues.map(([venue, list]) => {
       const vt = totals(list);
-      return `<details class="st-venue" data-venue="${esc(venue.toLowerCase())}"${isOpen(venue, list.length) ? ' open' : ''}>
+      return `<details class="st-venue" data-venue="${esc(venue.toLowerCase())}"${isOpen(venue) ? ' open' : ''}>
         <summary class="st-vhead"><h2>${esc(venue)}</h2>
           <span class="muted st-vcount">${list.length ? `${list.length} settlement${list.length === 1 ? '' : 's'}` : 'No settlements yet'}</span>
           <div class="st-vsum">Net ${usd(vt.net)} · AJ ${usd(vt.aj)} · Doug ${usd(vt.mine)}</div></summary>
