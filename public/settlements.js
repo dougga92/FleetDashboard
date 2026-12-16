@@ -103,7 +103,7 @@ if (typeof document !== 'undefined') (() => {
         <tr><td>AJ payout (${pctTxt(c.split)})</td><td>${usd(c.aj)}</td></tr>
         <tr><td>Doug payment (${pctTxt(c.fee)} of AJ's)</td><td>${usd(c.mine)}</td></tr>
       </tbody></table>
-      ${files.length ? `<div class="st-thumbs">${files.map(thumb).join('')}</div>` : ''}
+      ${files.length ? `<button type="button" class="st-btn st-small st-view" data-viewall="${esc(s.id)}">📎 View attachment${files.length === 1 ? '' : 's'} (${files.length})</button>` : ''}
       ${s.notes ? `<p class="st-notes">${esc(s.notes)}</p>` : ''}
     </article>`;
   }
@@ -247,14 +247,37 @@ if (typeof document !== 'undefined') (() => {
     } catch (e) { $('st-err').textContent = 'Not deleted: ' + e.message; $('st-err').hidden = false; }
   });
 
-  // Lightbox
+  // Attachment viewer: a settlement's files, one at a time (‹ › or arrow keys).
+  // Images and PDFs show here; anything else (spreadsheets) is a download.
+  let vList = [], vAt = 0;
+  const isPdf = (f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.path);
+  function showFile() {
+    const f = vList[vAt];
+    $('st-v-count').textContent = `${vAt + 1} of ${vList.length}`;
+    $('st-v-prev').hidden = $('st-v-next').hidden = $('st-v-count').hidden = vList.length < 2;
+    $('st-v-name').textContent = f.name;
+    $('st-v-dl').href = fileUrl(f.path, true);
+    $('st-v-body').innerHTML = isImg(f) ? `<img src="${fileUrl(f.path)}" alt="${esc(f.name)}" />`
+      : isPdf(f) ? `<iframe src="${fileUrl(f.path)}" title="${esc(f.name)}"></iframe>`
+      : `<div class="st-vnone"><p>${esc(f.name)} can't be shown in the browser.</p><a class="st-btn st-primary" href="${fileUrl(f.path, true)}">Download</a></div>`;
+  }
+  function openViewer(list, at = 0) {
+    if (!list.length) return;
+    vList = list; vAt = at;
+    showFile();
+    if (!$('st-viewer').open) $('st-viewer').showModal();
+  }
+  const step = (d) => { if (vList.length > 1) { vAt = (vAt + d + vList.length) % vList.length; showFile(); } };
+  $('st-v-prev').addEventListener('click', () => step(-1));
+  $('st-v-next').addEventListener('click', () => step(1));
+  $('st-viewer').addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft') step(-1); if (e.key === 'ArrowRight') step(1); });
+  $('st-viewer').addEventListener('close', () => { if (!$('st-viewer').open) $('st-v-body').innerHTML = ''; });   // (the close event is async: not after a quick reopen)
   document.addEventListener('click', (e) => {
-    const v = e.target.closest('[data-view]');
-    if (!v) return;
-    $('st-lightbox-img').src = fileUrl(v.dataset.view);
-    $('st-lightbox').showModal();
+    const all = e.target.closest('[data-viewall]');
+    if (all) { const s = data.settlements.find(x => x.id === all.dataset.viewall); if (s) openViewer(s.attachments); return; }
+    const one = e.target.closest('[data-view]');   // a thumbnail in the edit form
+    if (one) openViewer(attached, Math.max(0, attached.findIndex(a => a.path === one.dataset.view)));
   });
-  $('st-lightbox').addEventListener('click', (e) => { if (e.target.id === 'st-lightbox') e.target.close(); });
 
   // CSV + print
   $('st-csv').addEventListener('click', () => {

@@ -86,9 +86,16 @@
     </form>
   </dialog>
 
-  <dialog id="st-lightbox" class="st-lightbox" aria-label="File">
-    <button type="button" class="fly-close" data-close aria-label="Close">×</button>
-    <img id="st-lightbox-img" alt="" />
+  <dialog id="st-viewer" class="st-viewer" aria-labelledby="st-v-name">
+    <div class="st-vbar">
+      <button type="button" class="st-btn st-small" id="st-v-prev" aria-label="Previous file">‹</button>
+      <span class="st-vcount" id="st-v-count"></span>
+      <button type="button" class="st-btn st-small" id="st-v-next" aria-label="Next file">›</button>
+      <span class="st-vname" id="st-v-name"></span>
+      <a class="st-btn st-small" id="st-v-dl" href="#">Download</a>
+      <button type="button" class="fly-close" data-close aria-label="Close">×</button>
+    </div>
+    <div class="st-vbody" id="st-v-body"></div>
   </dialog>
 
   <script src="/assets/settlements.js"></script>

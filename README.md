@@ -280,7 +280,9 @@ Doug's payment is fee_pct of AJ's payout. A guarantee or
 staffing paid to AJ is an **expense line**, taken out before the split. Expenses are
 dollar amounts as typed (a label may carry its % for reference). Split and fee can be
 changed per settlement. Fleet strip: Raw, Expenses, Net, AJ total, Doug total; one
-section per venue with a subtotal; Export CSV and Print.
+section per venue with a subtotal; Export CSV and Print. Each card's **View attachments (n)**
+button opens a viewer (‹ › or arrow keys): images and PDFs show there, anything else
+(spreadsheets) has a Download button.
 
 - **Same login as the board** (the dashboard is only Doug and AJ).
 - **Records**: Azure Table `settlements` (`SETTLEMENTS_TABLE`) in the archive's account
