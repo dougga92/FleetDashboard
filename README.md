@@ -263,7 +263,7 @@ stops sending and shows `· no change`, usually because the venue was already on
 State is in memory, so a dashboard restart forgets pending updates.
 Rollout: update one venue → check it → update the rest.
 
-## Settlements & Payouts (owner-only)
+## Settlements & Payouts
 
 `/settlements/` (rail: **Money → Settlements**) records each venue's event settlements,
 typed in by hand from the venue's Square report, with the report screenshots or
@@ -273,18 +273,16 @@ whole cents, half-up at each step; nothing derived is stored:
 ```
 net        = raw_total − sum(expenses)
 aj_payout  = net × split_pct      (default 50%)
-my_payment = aj_payout × fee_pct  (default 12%)  → 6% of net
+doug_payment = aj_payout × fee_pct  (default 12%)  → 6% of net
 ```
 
-AJ keeps his full split; my payment is only fee_pct of AJ's half. A guarantee or
-staffing paid to AJ is an **expense line**, so the fee never rides on it. Expenses are
+Doug's payment is fee_pct of AJ's payout. A guarantee or
+staffing paid to AJ is an **expense line**, taken out before the split. Expenses are
 dollar amounts as typed (a label may carry its % for reference). Split and fee can be
-changed per settlement. Fleet strip: Raw, Expenses, Net, AJ total, **My total**; one
+changed per settlement. Fleet strip: Raw, Expenses, Net, AJ total, Doug total; one
 section per venue with a subtotal; Export CSV and Print.
 
-- **Own password**, separate from the board's (which may be shared):
-  `SETTLEMENTS_PASSWORD` (+ optional `SETTLEMENTS_USER`, default `owner`). Unset =
-  the page is off (503), unless the board is open too (dev).
+- **Same login as the board** (the dashboard is only Doug and AJ).
 - **Records**: Azure Table `settlements` (`SETTLEMENTS_TABLE`) in the archive's account
   (`ARCHIVE_TABLE_URL`, same managed identity). Dev: `SETTLEMENTS_FILE=./settlements.json`.
 - **Files**: blob container `eventphotostorage/settlements` (`SETTLEMENTS_BLOB_URL`),
@@ -308,7 +306,7 @@ section per venue with a subtotal; Export CSV and Print.
 | GET  | `/` | board | the live status board (behind Basic auth) |
 | POST / DELETE | `/api/update/:venueKey` | board | issue / cancel a remote update (JSON body; behind Basic auth) |
 | POST | `/api/alerts/test` | board | send a test text to `ALERT_TO` (behind Basic auth) |
-| GET/POST/PUT/DELETE | `/settlements/…` | owner | Settlements page + API (own password, see above) |
+| GET/POST/PUT/DELETE | `/settlements/…` | board | Settlements page + API (behind Basic auth) |
 | GET  | `/healthz` | — | health check |
 
 ## Run locally

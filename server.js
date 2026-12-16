@@ -10,7 +10,6 @@
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
-const crypto = require('crypto');
 const APP_VERSION = require('./package.json').version;
 const notifier = require('./notifier');   // texts on-call for critical alerts + dark venues
 const updater = require('./updater');           // remote "update now" over the heartbeat reply
@@ -400,24 +399,11 @@ app.get('/api/rustdesk', dashAuth, (_req, res) => {
   try { res.json(JSON.parse(fs.readFileSync(RUSTDESK_FILE, 'utf8'))); }
   catch { res.json([]); }
 });
-// ── Settlements & Payouts (owner-only: its own password, not the board's) ────
-// The board password may be shared (venue staff, AJ); settlements are Doug's money.
-// SETTLEMENTS_PASSWORD unset = page off (open only in dev, when the board is open too).
-// Its own path (/settlements/) and realm, so the browser keeps the two logins apart.
-const OWNER_USER = process.env.SETTLEMENTS_USER || 'owner';
-const OWNER_PASS = process.env.SETTLEMENTS_PASSWORD || '';
-const same = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && crypto.timingSafeEqual(x, y); };
+// ── Settlements & Payouts ────────────────────────────────────────────────────
+// Same login as the board (the dashboard is only Doug and AJ). Never cached.
 function ownerAuth(req, res, next) {
   res.set({ 'Cache-Control': 'private, no-store', 'X-Robots-Tag': 'noindex' });
-  if (!OWNER_PASS) {
-    if (!DASH_PASS) return next();
-    return res.status(503).send('Settlements are off: set the SETTLEMENTS_PASSWORD app setting.');
-  }
-  const [, b64] = (req.get('authorization') || '').split(' ');
-  const raw = Buffer.from(b64 || '', 'base64').toString();
-  const i = raw.indexOf(':');
-  if (i > 0 && same(raw.slice(0, i), OWNER_USER) && same(raw.slice(i + 1), OWNER_PASS)) return next();
-  res.set('WWW-Authenticate', 'Basic realm="Fotomentum Settlements"').status(401).send('Authentication required.');
+  dashAuth(req, res, next);
 }
 // Changes need this header: a cross-site form or image can't send it (no CSRF).
 const ownerWrite = (req, res, next) => req.get('x-settlements') === '1' ? next() : res.status(403).json({ ok: false, error: 'missing x-settlements header' });
